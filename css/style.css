@@ -974,3 +974,20 @@ body { background: #080d16; }
 .achievement-banner span { color:#98afc5; font:.62rem var(--font-mono); letter-spacing:.14em; }
 .achievement-banner strong { color:#5ce8de; font:.85rem var(--font-mono); letter-spacing:.08em; }
 .btn:disabled { opacity:.48; cursor:not-allowed; filter:saturate(.35); transform:none; box-shadow:none; }
+.intro-rules-panel { margin:0 auto 22px; max-width:760px; padding:14px 16px; border:1px solid #234157; border-radius:10px; background:rgba(5,15,27,.7); text-align:left; }
+.intro-rules-panel > header { display:flex; justify-content:space-between; gap:12px; margin-bottom:12px; color:#51e0d8; font:.64rem var(--font-mono); letter-spacing:.12em; }
+.intro-rules-panel > header span:last-child { color:#93a9bd; }
+.intro-requirements { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+.intro-rule-card { padding:10px 12px; border:1px solid rgba(44,209,223,.18); border-radius:8px; background:rgba(16,32,48,.66); }
+.intro-rule-card h4 { margin-bottom:7px; color:#d7e6ef; font:.65rem var(--font-mono); letter-spacing:.08em; }
+.intro-rule-card ul { list-style:none; display:grid; gap:5px; color:#9fb4c8; font-size:.69rem; }
+.intro-rule-card li::before { content:"?"; color:#4de1d8; margin-right:7px; }
+.difficulty-badge { display:table; margin:0 auto 12px; padding:6px 12px; color:#ff82a8; background:rgba(255,82,142,.1); border:1px solid rgba(255,82,142,.4); border-radius:999px; font:.62rem var(--font-mono); letter-spacing:.12em; box-shadow:0 0 14px rgba(255,82,142,.14); }
+body.level-two-mode { background:#050710; }
+body.level-two-mode .app-shell { --border-glass:rgba(73,90,255,.42); }
+body.level-two-mode .arena-card, body.level-two-mode .side-card { border-color:#31405c; box-shadow:0 0 22px rgba(83,72,255,.09), inset 0 1px 0 rgba(142,137,255,.05); }
+body.level-two-mode .arena-viewport { background:#070d1b; }
+body.level-two-mode .rules-card { border-color:rgba(255,74,149,.45); box-shadow:0 0 24px rgba(255,74,149,.1); }
+body.level-two-mode .run-stats { border-color:#354365; box-shadow:0 0 20px rgba(80,84,255,.11); }
+body.level-two-mode .run-stats strong { color:#7e8cff; text-shadow:0 0 12px rgba(105,116,255,.4); }
+body.level-two-mode .arena-bar i { background:#ff5f9a; box-shadow:0 0 13px #ff5f9a; }
