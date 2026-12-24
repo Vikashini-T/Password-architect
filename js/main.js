@@ -141,7 +141,236 @@ const GameStateManager = {
 };
 
 // -------------------------------------------------------------------------
-// 3. HTML5 Canvas 2D Renderer
+// 3. Player & Collectible Entities (Reusable Canvas Classes)
+// -------------------------------------------------------------------------
+class Player {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.radius = 22;
+    this.state = "idle"; // "idle" | "moving"
+    this.facing = 0;
+    this.animTime = 0;
+  }
+
+  setPosition(x, y) {
+    this.x = x;
+    this.y = y;
+  }
+
+  update(dt) {
+    this.animTime += dt;
+    const speed = Math.hypot(this.vx, this.vy);
+    this.state = speed > 0.1 ? "moving" : "idle";
+    if (this.state === "moving") {
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+      this.facing = Math.atan2(this.vy, this.vx);
+    }
+  }
+
+  draw(ctx) {
+    const bob =
+      this.state === "idle"
+        ? Math.sin(this.animTime * 3.2) * 3.5
+        : Math.sin(this.animTime * 10) * 1.5;
+    const glowPulse = 0.65 + Math.sin(this.animTime * 4) * 0.2;
+
+    ctx.save();
+    ctx.translate(this.x, this.y + bob);
+
+    // Outer visibility aura ring
+    ctx.strokeStyle = `rgba(0, 229, 255, ${(0.38 * glowPulse).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + 10, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Moving thruster flare
+    if (this.state === "moving") {
+      ctx.fillStyle = "rgba(180, 76, 255, 0.75)";
+      ctx.beginPath();
+      ctx.moveTo(-8, 16);
+      ctx.lineTo(0, 30 + Math.random() * 6);
+      ctx.lineTo(8, 16);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Subtle idle hover glow underneath
+      const hoverGrad = ctx.createRadialGradient(0, 22, 2, 0, 22, 18);
+      hoverGrad.addColorStop(0, "rgba(0, 229, 255, 0.45)");
+      hoverGrad.addColorStop(1, "rgba(0, 229, 255, 0)");
+      ctx.fillStyle = hoverGrad;
+      ctx.beginPath();
+      ctx.arc(0, 22, 18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Armored hexagonal chassis
+    ctx.fillStyle = "#0e1a3a";
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i += 1) {
+      const angle = (Math.PI / 3) * i - Math.PI / 2;
+      const px = Math.cos(angle) * this.radius;
+      const py = Math.sin(angle) * this.radius;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner shoulder accent
+    ctx.fillStyle = "#182854";
+    ctx.beginPath();
+    ctx.arc(0, -1, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cyber visor helmet
+    ctx.fillStyle = "#040814";
+    ctx.strokeStyle = "#b44cff";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-11, -8, 22, 11, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing neon eye slit
+    ctx.fillStyle = "#00e5ff";
+    ctx.shadowColor = "#00e5ff";
+    ctx.shadowBlur = 10;
+    ctx.fillRect(-7, -4, 14, 3);
+    ctx.shadowBlur = 0;
+
+    // Small shoulder antennae / status nodes
+    ctx.fillStyle = "#2cff9a";
+    ctx.beginPath();
+    ctx.arc(-16, -9, 2.5, 0, Math.PI * 2);
+    ctx.arc(16, -9, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+class Collectible {
+  static STYLES = {
+    uppercase: {
+      color: "#00e5ff",
+      glow: "rgba(0, 229, 255, 0.35)",
+      bg: "rgba(0, 36, 56, 0.85)",
+      shape: "hex",
+    },
+    lowercase: {
+      color: "#2cff9a",
+      glow: "rgba(44, 255, 154, 0.32)",
+      bg: "rgba(6, 38, 28, 0.85)",
+      shape: "circle",
+    },
+    number: {
+      color: "#ff9f43",
+      glow: "rgba(255, 159, 67, 0.35)",
+      bg: "rgba(46, 26, 8, 0.85)",
+      shape: "square",
+    },
+    special: {
+      color: "#b44cff",
+      glow: "rgba(180, 76, 255, 0.38)",
+      bg: "rgba(34, 12, 52, 0.85)",
+      shape: "diamond",
+    },
+  };
+
+  constructor(value, category, x, y) {
+    this.value = value;
+    this.category = category; // "uppercase" | "lowercase" | "number" | "special"
+    this.baseX = x;
+    this.baseY = y;
+    this.x = x;
+    this.y = y;
+    this.radius = 18;
+    this.phase = Math.random() * Math.PI * 2;
+    this.collected = false;
+  }
+
+  setBasePosition(x, y) {
+    this.baseX = x;
+    this.baseY = y;
+    this.x = x;
+    this.y = y;
+  }
+
+  update(time) {
+    if (this.collected) return;
+    this.y = this.baseY + Math.sin(time * 2.2 + this.phase) * 6;
+  }
+
+  draw(ctx) {
+    if (this.collected) return;
+    const style = Collectible.STYLES[this.category] || Collectible.STYLES.uppercase;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Token outer glow
+    ctx.shadowColor = style.color;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = style.bg;
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = 2;
+
+    if (style.shape === "hex") {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) {
+        const angle = (Math.PI / 3) * i - Math.PI / 2;
+        const px = Math.cos(angle) * this.radius;
+        const py = Math.sin(angle) * this.radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (style.shape === "circle") {
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius - 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (style.shape === "square") {
+      ctx.beginPath();
+      ctx.roundRect(-this.radius + 2, -this.radius + 2, (this.radius - 2) * 2, (this.radius - 2) * 2, 7);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0, -this.radius - 1);
+      ctx.lineTo(this.radius + 1, 0);
+      ctx.lineTo(0, this.radius + 1);
+      ctx.lineTo(-this.radius - 1, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.shadowBlur = 0;
+
+    // Symbol label
+    ctx.fillStyle = style.color;
+    ctx.font = '700 15px Consolas, "Courier New", monospace';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(this.value, 0, 1);
+
+    ctx.restore();
+  }
+}
+
+// -------------------------------------------------------------------------
+// 4. HTML5 Canvas 2D Renderer
 // -------------------------------------------------------------------------
 class CyberCanvasRenderer {
   constructor(canvas) {
@@ -157,8 +386,12 @@ class CyberCanvasRenderer {
     this.pulseIntensity = 0;
     this.rafId = null;
 
+    this.player = new Player(0, 0);
+    this.collectibles = [];
+
     this.resize();
     this.initAmbientParticles();
+    this.initCollectibles();
     window.addEventListener("resize", () => this.resize());
   }
 
@@ -169,6 +402,59 @@ class CyberCanvasRenderer {
     this.canvas.width = Math.floor(this.width * dpr);
     this.canvas.height = Math.floor(this.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Position player cleanly at the bottom-center of the arena
+    if (this.player) {
+      this.player.setPosition(this.width / 2, this.height - 68);
+    }
+    this.layoutCollectibles();
+  }
+
+  initCollectibles() {
+    const defs = [
+      { value: "A", category: "uppercase" },
+      { value: "B", category: "uppercase" },
+      { value: "C", category: "uppercase" },
+      { value: "a", category: "lowercase" },
+      { value: "b", category: "lowercase" },
+      { value: "c", category: "lowercase" },
+      { value: "1", category: "number" },
+      { value: "2", category: "number" },
+      { value: "3", category: "number" },
+      { value: "@", category: "special" },
+      { value: "#", category: "special" },
+      { value: "$", category: "special" },
+    ];
+
+    this.collectibles = defs.map(
+      (def) => new Collectible(def.value, def.category, 0, 0)
+    );
+    this.layoutCollectibles();
+  }
+
+  layoutCollectibles() {
+    if (!this.collectibles || this.collectibles.length === 0) return;
+
+    const leftX = Math.max(46, this.width * 0.06);
+    const rightX = Math.min(this.width - 46, this.width * 0.94);
+    const topY = Math.max(135, this.height * 0.2);
+    const bottomY = Math.min(this.height - 100, this.height * 0.84);
+    const spanY = bottomY - topY;
+
+    const half = Math.ceil(this.collectibles.length / 2);
+    this.collectibles.forEach((token, idx) => {
+      if (idx < half) {
+        const t = half > 1 ? idx / (half - 1) : 0.5;
+        const offsetX = idx % 2 === 0 ? 0 : 28;
+        token.setBasePosition(leftX + offsetX, topY + spanY * t);
+      } else {
+        const rIdx = idx - half;
+        const rCount = this.collectibles.length - half;
+        const t = rCount > 1 ? rIdx / (rCount - 1) : 0.5;
+        const offsetX = rIdx % 2 === 0 ? 0 : -28;
+        token.setBasePosition(rightX + offsetX, topY + spanY * t);
+      }
+    });
   }
 
   initAmbientParticles() {
@@ -378,12 +664,23 @@ class CyberCanvasRenderer {
   }
 
   renderFrame() {
-    this.time += 0.016;
+    const dt = 0.016;
+    this.time += dt;
     this.pulseIntensity *= 0.94;
 
     this.drawBackgroundGrid();
     this.drawSecurityCore();
     this.drawParticles();
+
+    // Update and render collectible password tokens
+    for (const token of this.collectibles) {
+      token.update(this.time);
+      token.draw(this.ctx);
+    }
+
+    // Update and render player character
+    this.player.update(dt);
+    this.player.draw(this.ctx);
 
     this.rafId = window.requestAnimationFrame(() => this.renderFrame());
   }
