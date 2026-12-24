@@ -560,6 +560,15 @@ body::after {
   border: 1px solid rgba(180, 76, 255, 0.35);
 }
 
+.challenge-label {
+  display: inline-block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  color: var(--neon-purple);
+}
+
 .requirements-list {
   list-style: none;
   display: flex;

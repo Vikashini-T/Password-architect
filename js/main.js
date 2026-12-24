@@ -8,50 +8,128 @@
  * ========================================================================= */
 
 // -------------------------------------------------------------------------
-// 1. Password Validation Logic (Separate from Rendering)
+// 1. Dynamic Password Validation & Rule Generation (Separate from Rendering)
 // -------------------------------------------------------------------------
 const PasswordValidator = {
-  requirements: [
+  createRule(type, param = null) {
+    switch (type) {
+      case "minLength": {
+        const min = param || 6;
+        return {
+          id: "minLength",
+          label: `Minimum ${min} characters`,
+          shortLabel: `minimum ${min} characters`,
+          test: (password) => password.length >= min,
+        };
+      }
+      case "uppercase":
+        return {
+          id: "uppercase",
+          label: "At least one uppercase letter (A-Z)",
+          shortLabel: "at least one uppercase letter (A-Z)",
+          test: (password) => /[A-Z]/.test(password),
+        };
+      case "lowercase":
+        return {
+          id: "lowercase",
+          label: "At least one lowercase letter (a-z)",
+          shortLabel: "at least one lowercase letter (a-z)",
+          test: (password) => /[a-z]/.test(password),
+        };
+      case "number":
+        return {
+          id: "number",
+          label: "At least one number (0-9)",
+          shortLabel: "at least one number (0-9)",
+          test: (password) => /[0-9]/.test(password),
+        };
+      case "special":
+        return {
+          id: "special",
+          label: "At least one special character (@, #, $, ...)",
+          shortLabel: "at least one special character",
+          test: (password) => /[^A-Za-z0-9]/.test(password),
+        };
+      default:
+        return null;
+    }
+  },
+
+  presets: [
     {
-      id: "minLength",
-      label: "minimum 6 characters",
-      test: (password) => password.length >= 6,
+      name: "CHALLENGE A",
+      rules: [
+        ["minLength", 6],
+        ["uppercase"],
+        ["number"],
+      ],
     },
     {
-      id: "uppercase",
-      label: "at least one uppercase letter (A-Z)",
-      test: (password) => /[A-Z]/.test(password),
+      name: "CHALLENGE B",
+      rules: [
+        ["minLength", 8],
+        ["lowercase"],
+        ["special"],
+      ],
     },
     {
-      id: "lowercase",
-      label: "at least one lowercase letter (a-z)",
-      test: (password) => /[a-z]/.test(password),
-    },
-    {
-      id: "number",
-      label: "at least one number (0-9)",
-      test: (password) => /[0-9]/.test(password),
+      name: "CHALLENGE C",
+      rules: [
+        ["minLength", 8],
+        ["uppercase"],
+        ["lowercase"],
+        ["number"],
+        ["special"],
+      ],
     },
   ],
 
-  evaluate(password) {
+  generateRequirements(challengeNumber = 1) {
+    if (challengeNumber <= this.presets.length) {
+      const preset = this.presets[challengeNumber - 1];
+      return {
+        name: preset.name,
+        rules: preset.rules.map(([type, param]) => this.createRule(type, param)),
+      };
+    }
+
+    // Dynamic combination for subsequent challenges
+    const minLen = challengeNumber % 2 === 0 ? 8 : 10;
+    const pool = ["uppercase", "lowercase", "number", "special"];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const count = Math.min(pool.length, 3 + (challengeNumber % 2));
+    const selected = pool.slice(0, count);
+
+    return {
+      name: `CHALLENGE ${challengeNumber}`,
+      rules: [
+        this.createRule("minLength", minLen),
+        ...selected.map((type) => this.createRule(type)),
+      ],
+    };
+  },
+
+  evaluate(password, activeRules = []) {
     const results = {};
     const missing = [];
     let passedCount = 0;
 
-    for (const req of this.requirements) {
+    for (const req of activeRules) {
       const satisfied = req.test(password);
       results[req.id] = satisfied;
       if (satisfied) {
         passedCount += 1;
       } else {
-        missing.push(req.label);
+        missing.push(req.shortLabel);
       }
     }
 
-    const total = this.requirements.length;
-    const isValid = passedCount === total;
-    const strengthPercent = Math.round((passedCount / total) * 100);
+    const total = activeRules.length;
+    const isValid = total > 0 && passedCount === total;
+    const strengthPercent = total > 0 ? Math.round((passedCount / total) * 100) : 0;
 
     return {
       isValid,
@@ -78,15 +156,29 @@ const GameStateManager = {
 
   state: "initial", // "initial" | "playing" | "success" | "failure"
   score: 0,
+  challengeNumber: 1,
+  currentChallenge: null,
   submittedPasswords: new Set(),
+
+  initChallenge() {
+    this.currentChallenge = PasswordValidator.generateRequirements(this.challengeNumber);
+    return this.currentChallenge;
+  },
 
   startGame() {
     this.state = "playing";
+    if (!this.currentChallenge) this.initChallenge();
+  },
+
+  advanceChallenge() {
+    this.challengeNumber += 1;
+    return this.initChallenge();
   },
 
   submitPassword(rawPassword) {
     const password = rawPassword;
-    const evaluation = PasswordValidator.evaluate(password);
+    const activeRules = this.currentChallenge ? this.currentChallenge.rules : [];
+    const evaluation = PasswordValidator.evaluate(password, activeRules);
 
     if (!password) {
       this.state = "failure";
@@ -125,18 +217,23 @@ const GameStateManager = {
     this.score += pointsAwarded;
     this.state = "success";
 
+    const nextChallenge = this.advanceChallenge();
+
     return {
       status: "success",
       pointsAwarded,
       evaluation,
-      message: `Access Verified! +${this.BASE_POINTS} pts valid password and +${this.BONUS_POINTS} pts full-requirements bonus (+${pointsAwarded} total).`,
+      nextChallenge,
+      message: `Access Verified! +${pointsAwarded} pts (+${this.BASE_POINTS} valid, +${this.BONUS_POINTS} bonus). Next objective: ${nextChallenge.name}!`,
     };
   },
 
   reset() {
     this.state = "initial";
     this.score = 0;
+    this.challengeNumber = 1;
     this.submittedPasswords.clear();
+    this.initChallenge();
   },
 };
 
@@ -929,8 +1026,33 @@ document.addEventListener("DOMContentLoaded", () => {
   const strengthLabel = document.getElementById("strengthLabel");
   const charCount = document.getElementById("charCount");
   const reqProgress = document.getElementById("reqProgress");
+  const challengeLabel = document.getElementById("challengeLabel");
+  const requirementsList = document.getElementById("requirementsList");
   const feedbackBanner = document.getElementById("feedbackBanner");
-  const reqItems = Array.from(document.querySelectorAll(".req-item"));
+  let reqItems = [];
+
+  function renderRequirements(challenge) {
+    if (!challenge || !requirementsList) return;
+    if (challengeLabel) challengeLabel.textContent = challenge.name;
+    requirementsList.innerHTML = "";
+    reqItems = challenge.rules.map((rule) => {
+      const li = document.createElement("li");
+      li.className = "req-item";
+      li.dataset.req = rule.id;
+      li.innerHTML = `
+        <span class="req-indicator" aria-hidden="true"></span>
+        <span class="req-text">${rule.label}</span>
+      `;
+      requirementsList.appendChild(li);
+      return li;
+    });
+  }
+
+  function getActiveRules() {
+    return GameStateManager.currentChallenge
+      ? GameStateManager.currentChallenge.rules
+      : [];
+  }
 
   let displayedScore = 0;
   let scoreAnimId = null;
@@ -991,7 +1113,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (constructedPassword.length >= MAX_PASSWORD_LENGTH) return;
     constructedPassword += token.value;
     passwordInput.value = constructedPassword;
-    const evaluation = PasswordValidator.evaluate(constructedPassword);
+    const evaluation = PasswordValidator.evaluate(constructedPassword, getActiveRules());
     updateChecklist(evaluation, false);
     setFeedback(
       `Collected "${token.value}" (${token.category}). Current length: ${constructedPassword.length}/${MAX_PASSWORD_LENGTH}.`,
@@ -1055,7 +1177,8 @@ document.addEventListener("DOMContentLoaded", () => {
     passwordInput.type = "password";
     toggleVisibilityBtn.textContent = "SHOW";
     renderer.respawnCollectibles();
-    updateChecklist(PasswordValidator.evaluate(""), false);
+    renderRequirements(GameStateManager.currentChallenge);
+    updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
     setFeedback(
       "Move with Arrow keys / WASD to collect tokens or type directly, then click Submit.",
       "neutral",
@@ -1082,6 +1205,11 @@ document.addEventListener("DOMContentLoaded", () => {
     if (result.status === "success") {
       setFeedback(result.message, "success", "VERIFIED", "state-success");
       renderer.setState("success");
+      constructedPassword = "";
+      passwordInput.value = "";
+      renderRequirements(result.nextChallenge);
+      updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
+      renderer.respawnCollectibles();
     } else if (result.status === "duplicate") {
       setFeedback(result.message, "warning", "DUPLICATE", "state-failure");
       renderer.setState("failure");
@@ -1095,7 +1223,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (constructedPassword.length === 0) return;
     constructedPassword = constructedPassword.slice(0, -1);
     passwordInput.value = constructedPassword;
-    const evaluation = PasswordValidator.evaluate(constructedPassword);
+    const evaluation = PasswordValidator.evaluate(constructedPassword, getActiveRules());
     updateChecklist(evaluation, false);
     setFeedback(
       `Removed last character. Current length: ${constructedPassword.length}/${MAX_PASSWORD_LENGTH}.`,
@@ -1108,7 +1236,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function handleClear() {
     constructedPassword = "";
     passwordInput.value = "";
-    const emptyEval = PasswordValidator.evaluate("");
+    const emptyEval = PasswordValidator.evaluate("", getActiveRules());
     updateChecklist(emptyEval, false);
     setFeedback(
       "Password cleared. Collect new tokens or enter a password to verify.",
@@ -1147,7 +1275,7 @@ document.addEventListener("DOMContentLoaded", () => {
       passwordInput.value = passwordInput.value.slice(0, MAX_PASSWORD_LENGTH);
     }
     constructedPassword = passwordInput.value;
-    const evaluation = PasswordValidator.evaluate(constructedPassword);
+    const evaluation = PasswordValidator.evaluate(constructedPassword, getActiveRules());
     updateChecklist(evaluation, false);
   });
 
