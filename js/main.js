@@ -744,36 +744,12 @@ class CyberCanvasRenderer {
     this.keysPressed = new Set();
     this.onTokenCollect = null;
     this.canCollectMore = () => true;
-    this.audioCtx = null;
 
     this.resize();
     this.initAmbientParticles();
     this.initCollectibles();
     this.bindKeyboardInput();
     window.addEventListener("resize", () => this.resize());
-  }
-
-  playCollectSound() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!this.audioCtx) this.audioCtx = new AudioCtx();
-      if (this.audioCtx.state === "suspended") this.audioCtx.resume();
-
-      const osc = this.audioCtx.createOscillator();
-      const gain = this.audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(520, this.audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, this.audioCtx.currentTime + 0.09);
-      gain.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.12);
-      osc.connect(gain);
-      gain.connect(this.audioCtx.destination);
-      osc.start();
-      osc.stop(this.audioCtx.currentTime + 0.12);
-    } catch {
-      // Audio playback is optional
-    }
   }
 
   spawnBurstAt(x, y, color, count = 14) {
@@ -805,7 +781,6 @@ class CyberCanvasRenderer {
       token.collected = true;
       const style = Collectible.STYLES[token.category] || Collectible.STYLES.uppercase;
       this.spawnBurstAt(token.x, token.y, style.color, 16);
-      this.playCollectSound();
       if (typeof this.onTokenCollect === "function") {
         this.onTokenCollect(token);
       }
@@ -1263,7 +1238,6 @@ document.addEventListener("DOMContentLoaded", () => {
     instructions: document.getElementById("instructionsScreen"),
     credits: document.getElementById("creditsScreen"),
     playing: document.getElementById("gameplayPanel"),
-    complete: document.getElementById("completeScreen"),
     victory: document.getElementById("victoryScreen"),
     levelComplete: document.getElementById("levelCompleteScreen"),
     gameOver: document.getElementById("gameOverScreen"),
@@ -1279,14 +1253,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const introBackBtn = document.getElementById("introBackBtn");
   const instructionsBackBtn = document.getElementById("instructionsBackBtn");
   const creditsBackBtn = document.getElementById("creditsBackBtn");
-  const playAgainBtn = document.getElementById("playAgainBtn");
-  const completeBackBtn = document.getElementById("completeBackBtn");
   const continueLevelBtn = document.getElementById("continueLevelBtn");
   const levelCompleteMenuBtn = document.getElementById("levelCompleteMenuBtn");
   const replayLevelBtn = document.getElementById("replayLevelBtn");
   const menuNavBtn = document.getElementById("menuNavBtn");
   const resetBtn = document.getElementById("resetBtn");
-  const retryRoundBtn = document.getElementById("retryRoundBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const pauseMenuBtn = document.getElementById("pauseMenuBtn");
@@ -1302,7 +1273,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const victoryAchievement = document.getElementById("victoryAchievement");
   const victoryPlayAgainBtn = document.getElementById("victoryPlayAgainBtn");
   const victoryMenuBtn = document.getElementById("victoryMenuBtn");
-  const finalScoreValue = document.getElementById("finalScoreValue");
   const roundValue = document.getElementById("roundValue");
   const roundShort = document.getElementById("roundShort");
   const timerValue = document.getElementById("timerValue");
@@ -1412,7 +1382,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const screenStates = {
       menu: "MENU", instructions: "INSTRUCTIONS", credits: "MENU", levelIntro: "LEVEL_INTRO",
       playing: "PLAYING", levelComplete: "LEVEL_COMPLETE", gameOver: "GAME_OVER",
-      victory: "VICTORY", paused: "PAUSED", complete: "VICTORY",
+      victory: "VICTORY", paused: "PAUSED",
     };
     GameStateManager.screenState = screenStates[screenName] || "MENU";
     if (screenName !== "playing" && screenName !== "paused") stopChallengeTimer();
@@ -1420,10 +1390,6 @@ document.addEventListener("DOMContentLoaded", () => {
     menuNavBtn.classList.toggle("hidden", !inGameplay);
     resetBtn.classList.toggle("hidden", !inGameplay);
     pauseBtn.classList.toggle("hidden", !inGameplay);
-
-    if (screenName === "complete" && finalScoreValue) {
-      finalScoreValue.textContent = `${GameStateManager.score}`;
-    }
 
     renderer.setState(inGameplay ? "playing" : "initial");
     if (inGameplay && previousScreen !== "paused") renderer.resize();
@@ -1568,7 +1534,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function startChallengeTimer() {
     roundFailed = false;
-    retryRoundBtn.classList.add("hidden");
     timerPausedAt = null;
     lastTimerSecond = null;
     if (GameStateManager.currentLevel !== 2) {
@@ -1851,7 +1816,6 @@ document.addEventListener("DOMContentLoaded", () => {
     renderer.player.vx = 0;
     renderer.player.vy = 0;
     renderer.player.invulnerableUntil = 0;
-    retryRoundBtn.classList.add("hidden");
     roundFailed = false;
   }
 
@@ -1911,26 +1875,15 @@ document.addEventListener("DOMContentLoaded", () => {
     startChallengeTimer();
   }
 
-  function retryRound() {
-    renderer.setLevelPhase(GameStateManager.currentLevel, GameStateManager.currentRound);
-    resetLevelTemporaryState();
-    updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
-    setFeedback("Round restarted. Collect the fragments and watch the moving barriers.", "neutral", "READY", "state-playing");
-    renderer.setState("playing");
-    startChallengeTimer();
-  }
-
   // Navigation event listeners
   playGameBtn.addEventListener("click", handleStart);
   instructionsPlayBtn.addEventListener("click", handleStart);
-  playAgainBtn.addEventListener("click", handleStart);
   resetBtn.addEventListener("click", replayCurrentLevel);
   startLevelBtn.addEventListener("click", startCurrentLevel);
   continueLevelBtn.addEventListener("click", continueToLevelTwo);
   replayLevelBtn.addEventListener("click", replayCurrentLevel);
   introBackBtn.addEventListener("click", handleBackToMenu);
   levelCompleteMenuBtn.addEventListener("click", handleBackToMenu);
-  retryRoundBtn.addEventListener("click", retryRound);
   pauseBtn.addEventListener("click", pauseGame);
   resumeBtn.addEventListener("click", resumeGame);
   pauseMenuBtn.addEventListener("click", handleBackToMenu);
@@ -1944,7 +1897,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   instructionsBackBtn.addEventListener("click", handleBackToMenu);
   creditsBackBtn.addEventListener("click", handleBackToMenu);
-  completeBackBtn.addEventListener("click", handleBackToMenu);
   menuNavBtn.addEventListener("click", handleBackToMenu);
 
   submitBtn.addEventListener("click", handleSubmit);

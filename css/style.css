@@ -921,7 +921,6 @@ body { background: #080d16; }
 .arena-hint { position:absolute; z-index:3; left:13px; bottom:10px; color:#7594aa; font: .58rem var(--font-mono); letter-spacing:.1em; pointer-events:none; }
 .arena-footer { border-top:1px solid #20364a; color:#7e98b3; font-size:.58rem; }
 .arena-footer b { color:#45e3dc; }
-#retryRoundBtn { position:absolute; z-index:4; left:50%; top:50%; transform:translate(-50%,-50%); }
 .game-sidebar { display:grid; gap:14px; }
 .side-card { padding:0 17px 16px; }
 .side-card > header { padding:17px 0 14px; }
@@ -1063,4 +1062,6 @@ body.level-two-mode .run-stats { grid-template-columns:repeat(6,minmax(0,1fr)); 
 .victory-results { max-width:760px; grid-template-columns:repeat(3,minmax(0,1fr)); }
 .victory-results strong { font-size:clamp(1.05rem,2vw,1.55rem); }
 .game-over-card .level-results { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.strength-label { display:block; margin-top:6px; color:#ff4d7d; font:.65rem var(--font-mono); letter-spacing:.04em; }
+.strength-track { display:block; margin-top:12px; height:6px; border-color:#294258; background:#091522; }
 @media(max-width:640px) { .victory-results,.game-over-card .level-results { grid-template-columns:1fr; } }
