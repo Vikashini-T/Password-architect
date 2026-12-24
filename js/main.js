@@ -131,6 +131,26 @@ const PasswordValidator = {
     const isValid = total > 0 && passedCount === total;
     const strengthPercent = total > 0 ? Math.round((passedCount / total) * 100) : 0;
 
+    // Calculate strength category based on active requirements + character characteristics
+    let charScore = 0;
+    if (password.length >= 6) charScore += 1;
+    if (password.length >= 10) charScore += 1;
+    if (/[A-Z]/.test(password)) charScore += 1;
+    if (/[a-z]/.test(password)) charScore += 1;
+    if (/[0-9]/.test(password)) charScore += 1;
+    if (/[^A-Za-z0-9]/.test(password)) charScore += 1;
+
+    let strengthCategory = "Weak";
+    if (!password) {
+      strengthCategory = "Weak";
+    } else if (isValid && charScore >= 5) {
+      strengthCategory = "Very Strong";
+    } else if (isValid || (strengthPercent >= 75 && charScore >= 4)) {
+      strengthCategory = "Strong";
+    } else if (strengthPercent >= 50 || charScore >= 3) {
+      strengthCategory = "Medium";
+    }
+
     return {
       isValid,
       results,
@@ -138,12 +158,13 @@ const PasswordValidator = {
       passedCount,
       total,
       strengthPercent,
+      strengthCategory,
     };
   },
 
   formatErrorMessage(missingLabels) {
     if (missingLabels.length === 0) return "";
-    return `Password invalid. Missing: ${missingLabels.join(", ")}.`;
+    return `Password Rejected. Missing: ${missingLabels.join(", ")}.`;
   },
 };
 
@@ -224,7 +245,7 @@ const GameStateManager = {
       pointsAwarded,
       evaluation,
       nextChallenge,
-      message: `Access Verified! +${pointsAwarded} pts (+${this.BASE_POINTS} valid, +${this.BONUS_POINTS} bonus). Next objective: ${nextChallenge.name}!`,
+      message: `Password Accepted! +${pointsAwarded} pts (+${this.BASE_POINTS} valid, +${this.BONUS_POINTS} bonus). Next objective: ${nextChallenge.name}!`,
     };
   },
 
@@ -1150,7 +1171,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
     reqProgress.textContent = `${evaluation.passedCount} / ${evaluation.total}`;
     strengthFill.style.width = `${evaluation.strengthPercent}%`;
-    strengthLabel.textContent = `${evaluation.strengthPercent}%`;
+    strengthLabel.textContent = `${evaluation.strengthCategory} (${evaluation.strengthPercent}%)`;
+    const colorMap = {
+      Weak: "#ff4d7d",
+      Medium: "#ff9f43",
+      Strong: "#00e5ff",
+      "Very Strong": "#2cff9a",
+    };
+    strengthLabel.style.color = colorMap[evaluation.strengthCategory] || "#eef4ff";
     charCount.textContent = `${constructedPassword.length} / ${MAX_PASSWORD_LENGTH}`;
     renderer.setStrength(evaluation.strengthPercent / 100);
   }
@@ -1203,7 +1231,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateHud(result.pointsAwarded);
 
     if (result.status === "success") {
-      setFeedback(result.message, "success", "VERIFIED", "state-success");
+      setFeedback(result.message, "success", "ACCEPTED", "state-success");
       renderer.setState("success");
       constructedPassword = "";
       passwordInput.value = "";
@@ -1214,7 +1242,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setFeedback(result.message, "warning", "DUPLICATE", "state-failure");
       renderer.setState("failure");
     } else {
-      setFeedback(result.message, "error", "INVALID", "state-failure");
+      setFeedback(result.message, "error", "REJECTED", "state-failure");
       renderer.setState("failure");
     }
   }
