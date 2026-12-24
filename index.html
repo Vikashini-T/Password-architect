@@ -27,31 +27,127 @@
           <span class="stat-label">VERIFIED</span>
           <span id="verifiedCount" class="stat-value">0</span>
         </div>
-        <button id="resetBtn" class="btn btn-ghost" type="button" title="Reset Game">
-          RESET
+        <button id="menuNavBtn" class="btn btn-ghost hidden" type="button" title="Back to Menu">
+          MENU
+        </button>
+        <button id="resetBtn" class="btn btn-ghost hidden" type="button" title="Restart Game">
+          RESTART
         </button>
       </div>
     </header>
 
-    <!-- Initial Game Screen Overlay -->
-    <section id="startScreen" class="overlay-screen" aria-label="Initial Game Screen">
-      <div class="overlay-card">
-        <div class="cyber-tag">CYBER / TECH // FOUNDATION</div>
-        <h2>INITIALIZE DEFENSE PROTOCOL</h2>
-        <p>
-          Construct strong passwords that satisfy every active security requirement.
-          Each unique valid password earns <strong>+100 pts</strong> plus a
-          <strong>+50 pts</strong> full-compliance bonus.
-        </p>
-        <div class="preview-rules">
-          <span>6+ Characters</span>
-          <span>Uppercase (A-Z)</span>
-          <span>Lowercase (a-z)</span>
-          <span>Number (0-9)</span>
+    <!-- 1. Main Menu Screen -->
+    <section id="mainMenuScreen" class="overlay-screen" aria-label="Main Menu">
+      <div class="overlay-card menu-card">
+        <div class="cyber-tag">CYBER / TECH // G0461</div>
+        <h2 class="menu-title">PASSWORD ARCHITECT</h2>
+        <p class="menu-subtitle">Build. Secure. Survive.</p>
+
+        <div class="menu-actions">
+          <button id="playGameBtn" class="btn btn-primary btn-large" type="button">
+            PLAY GAME
+          </button>
+          <button id="howToPlayBtn" class="btn btn-secondary btn-large" type="button">
+            HOW TO PLAY
+          </button>
+          <button id="creditsBtn" class="btn btn-ghost btn-large" type="button">
+            GAME CREDITS
+          </button>
         </div>
-        <button id="startBtn" class="btn btn-primary btn-large" type="button">
-          START GAME
+      </div>
+    </section>
+
+    <!-- 2. How to Play Instructions Screen -->
+    <section id="instructionsScreen" class="overlay-screen hidden" aria-label="How to Play">
+      <div class="overlay-card info-card">
+        <div class="cyber-tag">BRIEFING // PROTOCOL</div>
+        <h2>HOW TO PLAY</h2>
+
+        <div class="info-grid">
+          <div class="info-block">
+            <h3>Objective</h3>
+            <p>Construct strong passwords that satisfy every active security rule to protect the system.</p>
+          </div>
+          <div class="info-block">
+            <h3>Constructing Passwords</h3>
+            <p>Type your password in the Password Terminal. Use the <strong>SHOW/HIDE</strong> toggle to inspect your characters.</p>
+          </div>
+          <div class="info-block">
+            <h3>Character Types</h3>
+            <p>Combine uppercase letters (<strong>A-Z</strong>), lowercase letters (<strong>a-z</strong>), and numbers (<strong>0-9</strong>).</p>
+          </div>
+          <div class="info-block">
+            <h3>Password Rules</h3>
+            <p>Each requirement lights up green when satisfied. Missing rules are highlighted when you submit.</p>
+          </div>
+          <div class="info-block">
+            <h3>Earning Points</h3>
+            <p>Earn <strong>+100 pts</strong> for a valid password and <strong>+50 bonus pts</strong> for full compliance. Duplicate passwords award 0 pts.</p>
+          </div>
+          <div class="info-block">
+            <h3>Completing Levels</h3>
+            <p>Master the foundation rules now; upcoming levels will introduce stricter security protocols.</p>
+          </div>
+        </div>
+
+        <div class="nav-actions">
+          <button id="instructionsPlayBtn" class="btn btn-primary" type="button">
+            PLAY GAME
+          </button>
+          <button id="instructionsBackBtn" class="btn btn-secondary" type="button">
+            BACK TO MENU
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Game Credits Screen -->
+    <section id="creditsScreen" class="overlay-screen hidden" aria-label="Game Credits">
+      <div class="overlay-card info-card credits-card">
+        <div class="cyber-tag">SYSTEM // CREDITS</div>
+        <h2>GAME CREDITS</h2>
+        <div class="credits-list">
+          <div class="credits-row">
+            <span>Title</span>
+            <strong>Password Architect (G0461)</strong>
+          </div>
+          <div class="credits-row">
+            <span>Category</span>
+            <strong>Cyber / Tech Educational Game</strong>
+          </div>
+          <div class="credits-row">
+            <span>Technologies</span>
+            <strong>HTML5 · CSS3 · Vanilla JS · Canvas 2D</strong>
+          </div>
+          <div class="credits-row">
+            <span>Design Theme</span>
+            <strong>Futuristic Cyber-Security HUD</strong>
+          </div>
+        </div>
+        <button id="creditsBackBtn" class="btn btn-secondary" type="button">
+          BACK TO MENU
         </button>
+      </div>
+    </section>
+
+    <!-- 4. Game Completion Screen -->
+    <section id="completeScreen" class="overlay-screen hidden" aria-label="Game Complete">
+      <div class="overlay-card info-card">
+        <div class="cyber-tag">PROTOCOL // COMPLETE</div>
+        <h2>SESSION COMPLETE</h2>
+        <p>You have verified strong passwords and secured the terminal.</p>
+        <div class="complete-score">
+          <span>FINAL SCORE</span>
+          <strong id="finalScoreValue">0</strong>
+        </div>
+        <div class="nav-actions">
+          <button id="playAgainBtn" class="btn btn-primary" type="button">
+            RESTART GAME
+          </button>
+          <button id="completeBackBtn" class="btn btn-secondary" type="button">
+            BACK TO MENU
+          </button>
+        </div>
       </div>
     </section>
 

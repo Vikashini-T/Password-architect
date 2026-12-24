@@ -400,10 +400,28 @@ class CyberCanvasRenderer {
 // -------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
   const canvas = document.getElementById("gameCanvas");
-  const startScreen = document.getElementById("startScreen");
-  const gameplayPanel = document.getElementById("gameplayPanel");
-  const startBtn = document.getElementById("startBtn");
+
+  // Screens (only one active at a time)
+  const screens = {
+    menu: document.getElementById("mainMenuScreen"),
+    instructions: document.getElementById("instructionsScreen"),
+    credits: document.getElementById("creditsScreen"),
+    playing: document.getElementById("gameplayPanel"),
+    complete: document.getElementById("completeScreen"),
+  };
+
+  // Menu & Navigation buttons
+  const playGameBtn = document.getElementById("playGameBtn");
+  const howToPlayBtn = document.getElementById("howToPlayBtn");
+  const creditsBtn = document.getElementById("creditsBtn");
+  const instructionsPlayBtn = document.getElementById("instructionsPlayBtn");
+  const instructionsBackBtn = document.getElementById("instructionsBackBtn");
+  const creditsBackBtn = document.getElementById("creditsBackBtn");
+  const playAgainBtn = document.getElementById("playAgainBtn");
+  const completeBackBtn = document.getElementById("completeBackBtn");
+  const menuNavBtn = document.getElementById("menuNavBtn");
   const resetBtn = document.getElementById("resetBtn");
+  const finalScoreValue = document.getElementById("finalScoreValue");
 
   const passwordInput = document.getElementById("passwordInput");
   const toggleVisibilityBtn = document.getElementById("toggleVisibilityBtn");
@@ -424,6 +442,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let displayedScore = 0;
   let scoreAnimId = null;
+  let currentScreen = "menu";
+
+  function showScreen(screenName) {
+    currentScreen = screenName;
+    for (const [key, element] of Object.entries(screens)) {
+      if (element) {
+        element.classList.toggle("hidden", key !== screenName);
+      }
+    }
+
+    const inGameplay = screenName === "playing";
+    menuNavBtn.classList.toggle("hidden", !inGameplay);
+    resetBtn.classList.toggle("hidden", !inGameplay);
+
+    if (screenName === "complete" && finalScoreValue) {
+      finalScoreValue.textContent = `${GameStateManager.score}`;
+    }
+
+    renderer.setState(inGameplay ? "playing" : "initial");
+  }
 
   function animateScoreTo(target, delta = 0) {
     if (scoreAnimId) window.cancelAnimationFrame(scoreAnimId);
@@ -490,15 +528,32 @@ document.addEventListener("DOMContentLoaded", () => {
     stateBadge.className = `state-badge ${badgeClass}`;
   }
 
+  function resetGameplayVariables() {
+    GameStateManager.reset();
+    displayedScore = 0;
+    scoreValue.textContent = "0";
+    verifiedCount.textContent = "0";
+    passwordInput.value = "";
+    passwordInput.type = "password";
+    toggleVisibilityBtn.textContent = "SHOW";
+    updateChecklist(PasswordValidator.evaluate(""), false);
+    setFeedback(
+      "Enter a password that meets all requirements, then click Submit.",
+      "neutral",
+      "READY",
+      "state-playing"
+    );
+  }
+
   function handleStart() {
+    resetGameplayVariables();
     GameStateManager.startGame();
-    startScreen.classList.add("hidden");
-    gameplayPanel.classList.remove("hidden");
-    renderer.setState("playing");
+    showScreen("playing");
     passwordInput.focus();
   }
 
   function handleSubmit() {
+    if (currentScreen !== "playing") return;
     const result = GameStateManager.submitPassword(passwordInput.value);
     const highlightMissing = result.status === "invalid" || result.status === "empty";
 
@@ -531,28 +586,26 @@ document.addEventListener("DOMContentLoaded", () => {
     passwordInput.focus();
   }
 
-  function handleReset() {
-    GameStateManager.reset();
-    passwordInput.value = "";
-    passwordInput.type = "password";
-    toggleVisibilityBtn.textContent = "SHOW";
-    updateChecklist(PasswordValidator.evaluate(""), false);
-    updateHud();
-    setFeedback(
-      "Enter a password that meets all requirements, then click Submit.",
-      "neutral",
-      "READY",
-      "state-playing"
-    );
-    gameplayPanel.classList.add("hidden");
-    startScreen.classList.remove("hidden");
-    renderer.setState("initial");
+  function handleBackToMenu() {
+    showScreen("menu");
   }
 
-  startBtn.addEventListener("click", handleStart);
+  // Navigation event listeners
+  playGameBtn.addEventListener("click", handleStart);
+  instructionsPlayBtn.addEventListener("click", handleStart);
+  playAgainBtn.addEventListener("click", handleStart);
+  resetBtn.addEventListener("click", handleStart);
+
+  howToPlayBtn.addEventListener("click", () => showScreen("instructions"));
+  creditsBtn.addEventListener("click", () => showScreen("credits"));
+
+  instructionsBackBtn.addEventListener("click", handleBackToMenu);
+  creditsBackBtn.addEventListener("click", handleBackToMenu);
+  completeBackBtn.addEventListener("click", handleBackToMenu);
+  menuNavBtn.addEventListener("click", handleBackToMenu);
+
   submitBtn.addEventListener("click", handleSubmit);
   clearBtn.addEventListener("click", handleClear);
-  resetBtn.addEventListener("click", handleReset);
 
   passwordInput.addEventListener("input", () => {
     const evaluation = PasswordValidator.evaluate(passwordInput.value);
@@ -571,4 +624,7 @@ document.addEventListener("DOMContentLoaded", () => {
     toggleVisibilityBtn.textContent = isHidden ? "HIDE" : "SHOW";
     passwordInput.focus();
   });
+
+  // Start on main menu
+  showScreen("menu");
 });
