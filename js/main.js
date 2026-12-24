@@ -174,12 +174,42 @@ const PasswordValidator = {
 const GameStateManager = {
   BASE_POINTS: 100,
   BONUS_POINTS: 50,
+  COLLECT_POINTS: 10,
+  CHALLENGE_BONUS: 50,
+  LEVEL_BONUS: 100,
+  CHALLENGES_PER_LEVEL: 3,
 
   state: "initial", // "initial" | "playing" | "success" | "failure"
   score: 0,
+  totalScore: 0,
+  challengeBonus: 0,
+  levelCompletionBonus: 0,
   challengeNumber: 1,
   currentChallenge: null,
   submittedPasswords: new Set(),
+  awardedObjectives: new Set(),
+
+  award(points, objectiveId, kind = "other") {
+    if (this.awardedObjectives.has(objectiveId)) return 0;
+    this.awardedObjectives.add(objectiveId);
+    this.score += points;
+    this.totalScore = this.score;
+    if (kind === "challenge") this.challengeBonus += points;
+    if (kind === "level") this.levelCompletionBonus += points;
+    return points;
+  },
+
+  collectCharacter(character, currentPassword) {
+    const activeTypes = new Set(this.currentChallenge.rules.map((rule) => rule.id));
+    const category = /[A-Z]/.test(character) ? "uppercase"
+      : /[a-z]/.test(character) ? "lowercase"
+        : /[0-9]/.test(character) ? "number" : "special";
+    const minRule = this.currentChallenge.rules.find((rule) => rule.id === "minLength");
+    const minRequired = minRule ? Number(minRule.label.match(/[0-9]+/)?.[0] || 0) : 0;
+    const eligible = (activeTypes.has(category) && !this.currentChallenge.rules.find((rule) => rule.id === category)?.test(currentPassword))
+      || currentPassword.length < minRequired;
+    return eligible ? this.award(this.COLLECT_POINTS, `collect:${this.challengeNumber}:${currentPassword.length}`, "collection") : 0;
+  },
 
   initChallenge() {
     this.currentChallenge = PasswordValidator.generateRequirements(this.challengeNumber);
@@ -234,26 +264,38 @@ const GameStateManager = {
 
     // Valid unique password: 100 base + 50 bonus for satisfying all requirements
     this.submittedPasswords.add(password);
-    const pointsAwarded = this.BASE_POINTS + this.BONUS_POINTS;
-    this.score += pointsAwarded;
+    const pointsAwarded = this.award(this.BASE_POINTS, `password:${password}`, "submission")
+      + this.award(this.BONUS_POINTS, `requirements:${this.challengeNumber}`, "requirements")
+      + this.award(this.CHALLENGE_BONUS, `challenge:${this.challengeNumber}`, "challenge");
+    const completedChallenge = this.challengeNumber;
+    const completedLevel = completedChallenge % this.CHALLENGES_PER_LEVEL === 0;
+    const levelPoints = completedLevel
+      ? this.award(this.LEVEL_BONUS, `level:${completedChallenge / this.CHALLENGES_PER_LEVEL}`, "level")
+      : 0;
+    const totalAwarded = pointsAwarded + levelPoints;
     this.state = "success";
 
     const nextChallenge = this.advanceChallenge();
 
     return {
       status: "success",
-      pointsAwarded,
+      pointsAwarded: totalAwarded,
+      completedLevel,
       evaluation,
       nextChallenge,
-      message: `Password Accepted! +${pointsAwarded} pts (+${this.BASE_POINTS} valid, +${this.BONUS_POINTS} bonus). Next objective: ${nextChallenge.name}!`,
+      message: `Password Accepted! +${totalAwarded} pts${completedLevel ? ` including +${this.LEVEL_BONUS} level bonus` : ""}. Next objective: ${nextChallenge.name}!`,
     };
   },
 
   reset() {
     this.state = "initial";
     this.score = 0;
+    this.totalScore = 0;
+    this.challengeBonus = 0;
+    this.levelCompletionBonus = 0;
     this.challengeNumber = 1;
     this.submittedPasswords.clear();
+    this.awardedObjectives.clear();
     this.initChallenge();
   },
 };
@@ -1132,12 +1174,14 @@ document.addEventListener("DOMContentLoaded", () => {
   renderer.canCollectMore = () => constructedPassword.length < MAX_PASSWORD_LENGTH;
   renderer.onTokenCollect = (token) => {
     if (constructedPassword.length >= MAX_PASSWORD_LENGTH) return;
+    const collectionPoints = GameStateManager.collectCharacter(token.value, constructedPassword);
     constructedPassword += token.value;
     passwordInput.value = constructedPassword;
+    if (collectionPoints) updateHud(collectionPoints);
     const evaluation = PasswordValidator.evaluate(constructedPassword, getActiveRules());
     updateChecklist(evaluation, false);
     setFeedback(
-      `Collected "${token.value}" (${token.category}). Current length: ${constructedPassword.length}/${MAX_PASSWORD_LENGTH}.`,
+      `Collected "${token.value}" (${token.category})${collectionPoints ? `: +${collectionPoints} points` : ""}. Current length: ${constructedPassword.length}/${MAX_PASSWORD_LENGTH}.`,
       "neutral",
       "COLLECTED",
       "state-playing"
