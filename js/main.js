@@ -688,11 +688,13 @@ class CyberCanvasRenderer {
 
     this.player = new Player(0, 0);
     this.collectibles = [];
-    this.firewalls = [];
+    this.obstacles = [];
     this.hazardsEnabled = false;
     this.advancedMode = false;
-    this.firewallHitAt = -Infinity;
-    this.onFirewallHit = null;
+    this.obstacleHitAt = -Infinity;
+    this.onObstacleHit = null;
+    this.level = 1;
+    this.challengePhase = 1;
     this.lastTimestamp = null;
     this.keysPressed = new Set();
     this.onTokenCollect = null;
@@ -851,12 +853,47 @@ class CyberCanvasRenderer {
         this.player.y = Math.min(this.height - 35, Math.max(35, this.player.y || this.height * 0.5));
       }
     }
-    this.firewalls = [
-      { y: this.height * 0.16, width: 82, phase: 0.2, speed: 0.75 },
-      { y: this.height * 0.61, width: 72, phase: 2.4, speed: 0.55 },
-      { y: this.height * 0.83, width: 68, phase: 4.1, speed: 0.9 },
-    ];
+    this.setLevelPhase(this.level, this.challengePhase);
     this.layoutCollectibles();
+  }
+
+  setLevelPhase(level, phase) {
+    this.level = level;
+    this.challengePhase = phase;
+    this.advancedMode = level === 2;
+    this.hazardsEnabled = level === 2 && phase >= 2;
+    this.obstacles = [];
+    if (!this.hazardsEnabled) return;
+
+    const latePhase = phase >= 3;
+    const horizontalSpeed = latePhase ? 168 : 92;
+    const verticalSpeed = latePhase ? 128 : 72;
+    const firstBeamWidth = Math.min(144, this.width * 0.2);
+    const verticalHeight = Math.min(126, this.height * 0.23);
+    this.obstacles.push(new CyberObstacle({
+      type: "horizontal", x: this.width * 0.24, y: this.height * 0.3,
+      minX: 45 + firstBeamWidth * 0.5, maxX: this.width - 45 - firstBeamWidth * 0.5, width: firstBeamWidth, height: 12,
+      speed: horizontalSpeed, color: "#ff4f91", phase: 0,
+    }));
+    this.obstacles.push(new CyberObstacle({
+      type: "vertical", x: this.width * 0.68, y: this.height * 0.4,
+      minY: 42 + verticalHeight * 0.5, maxY: this.height - 42 - verticalHeight * 0.5, width: 13, height: verticalHeight,
+      speed: verticalSpeed, color: "#6684ff", phase: 1,
+    }));
+    if (latePhase) {
+      this.obstacles.push(new CyberObstacle({
+        type: "horizontal", x: this.width * 0.74, y: this.height * 0.73,
+        minX: 45 + Math.min(112, this.width * 0.16) * 0.5,
+        maxX: this.width - 45 - Math.min(112, this.width * 0.16) * 0.5,
+        width: Math.min(112, this.width * 0.16), height: 10,
+        speed: 124, color: "#35e6d2", phase: 1,
+      }));
+      this.obstacles.push(new CyberObstacle({
+        type: "oscillating", x: this.width * 0.48, y: this.height * 0.53,
+        width: 38, height: 38, speed: 1.35, rangeX: this.width * 0.18, rangeY: this.height * 0.13,
+        color: "#bd70ff", phase: 0.5,
+      }));
+    }
   }
 
   initCollectibles() {
@@ -889,8 +926,10 @@ class CyberCanvasRenderer {
         if (this.advancedMode && token.category === "special") {
           const nearLeft = Math.random() < 0.5;
           x = nearLeft ? minX + Math.random() * 90 : maxX - Math.random() * 90;
-          const firewallLane = this.firewalls[Math.floor(Math.random() * this.firewalls.length)];
-          y = firewallLane ? Math.max(minY, Math.min(maxY, firewallLane.y + (Math.random() - 0.5) * 100)) : minY + Math.random() * (maxY - minY);
+          const obstacleLane = this.obstacles[Math.floor(Math.random() * this.obstacles.length)];
+          y = obstacleLane
+            ? Math.max(minY, Math.min(maxY, obstacleLane.y + (Math.random() < 0.5 ? -1 : 1) * 42))
+            : minY + Math.random() * (maxY - minY);
         } else {
           x = minX + Math.random() * (maxX - minX);
           y = minY + Math.random() * (maxY - minY);
@@ -1128,7 +1167,10 @@ class CyberCanvasRenderer {
     this.drawBackgroundGrid();
     this.drawParticles();
 
-    if (this.hazardsEnabled) this.drawFirewalls();
+    if (this.hazardsEnabled) {
+      this.obstacles.forEach((obstacle) => obstacle.update(dt));
+      this.obstacles.forEach((obstacle) => obstacle.draw(this.ctx));
+    }
 
     // Update and render collectible password tokens
     for (const token of this.collectibles) {
@@ -1139,7 +1181,7 @@ class CyberCanvasRenderer {
     // Update and render player character with keyboard input & Canvas bounds
     if (this.visualState === "playing") {
       this.player.update(dt, this.getMovementInput(), { width: this.width, height: this.height });
-      if (this.hazardsEnabled) this.checkFirewallCollisions();
+      if (this.hazardsEnabled) this.checkObstacleCollisions();
     }
     this.checkCollectibleCollisions();
     this.player.draw(this.ctx);
@@ -1147,33 +1189,17 @@ class CyberCanvasRenderer {
     this.rafId = window.requestAnimationFrame((ts) => this.renderFrame(ts));
   }
 
-  drawFirewalls() {
-    const ctx = this.ctx;
-    this.firewalls.forEach((bar) => {
-      const x = (this.width - bar.width) * (0.5 + 0.42 * Math.sin(this.time * bar.speed + bar.phase));
-      bar.x = x;
-      ctx.save();
-      ctx.shadowColor = "#ff4f85";
-      ctx.shadowBlur = 17;
-      ctx.fillStyle = "#ff4f85";
-      ctx.fillRect(x, bar.y - 6, bar.width, 12);
-      ctx.fillStyle = "#ffc3d2";
-      ctx.fillRect(x + 5, bar.y - 2, bar.width - 10, 3);
-      ctx.restore();
-    });
-  }
-
-  checkFirewallCollisions() {
-    if (this.time - this.firewallHitAt < 1.2) return;
-    const hit = this.firewalls.some((bar) =>
-      this.player.x + this.player.radius > bar.x && this.player.x - this.player.radius < bar.x + bar.width
-      && Math.abs(this.player.y - bar.y) < this.player.radius + 7);
-    if (!hit) return;
-    this.firewallHitAt = this.time;
+  checkObstacleCollisions() {
+    if (this.time - this.obstacleHitAt < 1.2) return;
+    const obstacle = this.obstacles.find((candidate) =>
+      candidate.collidesCircle(this.player.x, this.player.y, this.player.radius));
+    if (!obstacle) return;
+    this.obstacleHitAt = this.time;
+    obstacle.separateCircle(this.player);
     this.player.vx *= -0.6;
     this.player.vy *= -0.6;
     this.spawnBurstAt(this.player.x, this.player.y, "#ff5d93", 10);
-    if (typeof this.onFirewallHit === "function") this.onFirewallHit();
+    if (typeof this.onObstacleHit === "function") this.onObstacleHit();
   }
 
   start() {
@@ -1376,7 +1402,7 @@ document.addEventListener("DOMContentLoaded", () => {
       "state-failure"
     );
   };
-  renderer.onFirewallHit = () => {
+  renderer.onObstacleHit = () => {
     if (GameStateManager.currentRound < 3) {
       setFeedback("Firewall contact! Keep moving to avoid the barrier.", "warning", "HIT", "state-failure");
       return;
@@ -1398,8 +1424,7 @@ document.addEventListener("DOMContentLoaded", () => {
     levelHeading.textContent = `LEVEL ${String(currentLevel).padStart(2, "0")}`;
     levelOneChip.classList.toggle("active", currentLevel === 1);
     levelTwoChip.classList.toggle("active", currentLevel === 2);
-    renderer.advancedMode = currentLevel === 2;
-    renderer.hazardsEnabled = currentLevel === 2 && currentRound >= 2;
+    renderer.setLevelPhase(currentLevel, currentRound);
     document.body.classList.toggle("level-two-mode", currentLevel === 2);
     arenaModeText.textContent = currentLevel === 1
       ? "FREE EXPLORATION / NO BLOCKERS"
@@ -1480,8 +1505,7 @@ document.addEventListener("DOMContentLoaded", () => {
     displayedScore = 0;
     scoreValue.textContent = "0000";
     verifiedCount.textContent = "0";
-    renderer.hazardsEnabled = false;
-    renderer.advancedMode = false;
+    renderer.setLevelPhase(1, 1);
     resetLevelTemporaryState();
     updateRoundHud();
     renderRequirements(GameStateManager.currentChallenge);
@@ -1502,7 +1526,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function startCurrentLevel() {
     GameStateManager.startGame();
-    renderer.hazardsEnabled = GameStateManager.currentLevel > 1;
     showScreen("playing");
     updateRoundHud();
     startRoundClock();
@@ -1521,7 +1544,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ? "Use Undo or Clear to correct your password, then choose Verify. This training level has no timer or blockers."
       : "Use Undo or Clear to edit your password, then choose Verify. Firewall contact costs five seconds.";
     startLevelBtn.textContent = level === 1 ? "BEGIN TRAINING" : "BEGIN FIREWALL RUN";
-    renderer.hazardsEnabled = level > 1;
+    renderer.setLevelPhase(level, GameStateManager.currentRound);
     introRulesHeading.textContent = level === 1 ? "CHALLENGE 1 REQUIREMENTS" : "LEVEL 2 / CHALLENGE REQUIREMENTS";
     introRulesCount.textContent = `${levelChallenges.length} ${levelChallenges.length === 1 ? "CHALLENGE" : "CHALLENGES"}`;
     introRequirements.replaceChildren();
@@ -1612,7 +1635,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function continueToLevelTwo() {
     const nextLevel = GameStateManager.currentLevel + 1;
     if (!GameStateManager.beginLevel(nextLevel)) return;
-    renderer.advancedMode = nextLevel > 1;
+    renderer.setLevelPhase(nextLevel, GameStateManager.currentRound);
     resetLevelTemporaryState();
     updateRoundHud();
     renderRequirements(GameStateManager.currentChallenge);
@@ -1632,7 +1655,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderer.player.setPosition(renderer.width / 2, renderer.height / 2);
     renderer.player.vx = 0;
     renderer.player.vy = 0;
-    renderer.firewallHitAt = -Infinity;
+    renderer.obstacleHitAt = -Infinity;
     retryRoundBtn.classList.add("hidden");
     roundFailed = false;
   }
@@ -1654,6 +1677,7 @@ document.addEventListener("DOMContentLoaded", () => {
     continueLevelBtn.disabled = !canContinue;
     continueLevelBtn.textContent = canContinue ? `CONTINUE TO LEVEL ${nextLevel}` : "NEXT LEVEL UNAVAILABLE";
     replayLevelBtn.textContent = `REPLAY LEVEL ${level}`;
+    renderer.setLevelPhase(level, GameStateManager.currentRound);
     renderer.hazardsEnabled = false;
     showScreen("levelComplete");
   }
@@ -1661,7 +1685,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function replayCurrentLevel() {
     const level = GameStateManager.currentLevel;
     if (!GameStateManager.beginLevel(level, { replay: true })) return;
-    renderer.advancedMode = level > 1;
+    renderer.setLevelPhase(level, GameStateManager.currentRound);
     resetLevelTemporaryState();
     updateRoundHud();
     renderRequirements(GameStateManager.currentChallenge);
@@ -1674,9 +1698,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function retryRound() {
-    constructedPassword = "";
-    passwordInput.value = "";
-    renderer.respawnCollectibles();
+    renderer.setLevelPhase(GameStateManager.currentLevel, GameStateManager.currentRound);
+    resetLevelTemporaryState();
     updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
     setFeedback("Round restarted. Collect the fragments and watch the moving barriers.", "neutral", "READY", "state-playing");
     renderer.setState("playing");
