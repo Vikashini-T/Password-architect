@@ -991,3 +991,11 @@ body.level-two-mode .rules-card { border-color:rgba(255,74,149,.45); box-shadow:
 body.level-two-mode .run-stats { border-color:#354365; box-shadow:0 0 20px rgba(80,84,255,.11); }
 body.level-two-mode .run-stats strong { color:#7e8cff; text-shadow:0 0 12px rgba(105,116,255,.4); }
 body.level-two-mode .arena-bar i { background:#ff5f9a; box-shadow:0 0 13px #ff5f9a; }
+body.level-two-mode .run-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.life-stat strong { color:#ff6c9a !important; font:1.25rem var(--font-display) !important; letter-spacing:.14em; text-shadow:0 0 12px rgba(255,91,144,.45) !important; white-space:nowrap; }
+.life-stat strong.critical { color:#ffe078 !important; animation:lifeWarning .55s ease-in-out infinite alternate; }
+.game-over-card { border-color:rgba(255,72,119,.5); box-shadow:0 0 34px rgba(255,72,119,.16), var(--shadow-purple); }
+.game-over-card h2 { color:#ff789a; text-shadow:0 0 18px rgba(255,72,119,.35); }
+@keyframes lifeWarning { from { opacity:.55; text-shadow:0 0 5px rgba(255,224,120,.35); } to { opacity:1; text-shadow:0 0 18px rgba(255,224,120,.9); } }
+@media(max-width:640px) { body.level-two-mode .run-stats { grid-template-columns:repeat(3,minmax(0,1fr)); } .life-stat strong { font-size:.95rem !important; letter-spacing:.02em; } }
+.life-stat.life-hit { animation:lifeImpact .5s ease; } @keyframes lifeImpact { 0% { background:rgba(255,71,120,.3); } 100% { background:transparent; } }

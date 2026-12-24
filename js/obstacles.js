@@ -45,39 +45,13 @@ class CyberObstacle {
     this.y = this.baseY + Math.sin(this.angle * 1.35) * this.rangeY;
   }
 
-  collidesCircle(x, y, radius) {
-    if (this.type === "oscillating") {
-      return Math.hypot(x - this.x, y - this.y) <= radius + this.width * 0.5;
-    }
-    const left = this.type === "vertical" ? this.x - this.width * 0.5 : this.x - this.width * 0.5;
-    const right = left + this.width;
-    const top = this.type === "vertical" ? this.y - this.height * 0.5 : this.y - this.height * 0.5;
-    const bottom = top + this.height;
-    const closestX = Math.max(left, Math.min(x, right));
-    const closestY = Math.max(top, Math.min(y, bottom));
-    return Math.hypot(x - closestX, y - closestY) <= radius;
-  }
-
-  separateCircle(player) {
-    if (this.type === "oscillating") {
-      let dx = player.x - this.x;
-      let dy = player.y - this.y;
-      let distance = Math.hypot(dx, dy) || 1;
-      const minimum = player.radius + this.width * 0.5 + 2;
-      player.x = this.x + (dx / distance) * minimum;
-      player.y = this.y + (dy / distance) * minimum;
-      return;
-    }
-
-    const halfWidth = this.width * 0.5;
-    const halfHeight = this.height * 0.5;
-    const overlapX = halfWidth + player.radius - Math.abs(player.x - this.x);
-    const overlapY = halfHeight + player.radius - Math.abs(player.y - this.y);
-    if (overlapX < overlapY) {
-      player.x = this.x + Math.sign(player.x - this.x || 1) * (halfWidth + player.radius + 2);
-    } else {
-      player.y = this.y + Math.sign(player.y - this.y || 1) * (halfHeight + player.radius + 2);
-    }
+  getBounds() {
+    return {
+      left: this.x - this.width * 0.5,
+      right: this.x + this.width * 0.5,
+      top: this.y - this.height * 0.5,
+      bottom: this.y + this.height * 0.5,
+    };
   }
 
   drawWarning(ctx, x, y, angle) {

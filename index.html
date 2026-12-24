@@ -184,6 +184,22 @@
       </div>
     </section>
 
+    <section id="gameOverScreen" class="overlay-screen hidden" aria-label="Game over">
+      <div class="overlay-card info-card level-complete-card game-over-card">
+        <div class="cyber-tag">SECURITY BREACH // RUN ENDED</div>
+        <h2>GAME OVER</h2>
+        <p>Architect-01 ran out of lives. Replay this level to restore the three-life shield and try again.</p>
+        <div class="level-results">
+          <div><span>RUN SCORE</span><strong id="gameOverScore">0000</strong></div>
+          <div><span>CHALLENGES CLEARED</span><strong id="gameOverChallenges">0 / 3</strong></div>
+        </div>
+        <div class="nav-actions">
+          <button id="gameOverReplayBtn" class="btn btn-primary" type="button">REPLAY LEVEL</button>
+          <button id="gameOverMenuBtn" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
     <main id="gameplayPanel" class="gameplay-panel hidden" aria-label="Password Architect game">
       <section class="mission-heading">
         <div>
@@ -203,6 +219,7 @@
         <div><span>ROUND</span><strong id="roundValue">01 / 04</strong></div>
         <div><span>TIME LEFT</span><strong id="timerValue">45s</strong></div>
         <div><span>SECURITY RATING</span><strong id="securityRating">UNTESTED</strong></div>
+        <div id="lifeStat" class="life-stat hidden"><span>SHIELD LIVES</span><strong id="livesValue" aria-live="polite">♥ ♥ ♥</strong></div>
       </section>
       <div class="arcade-layout">
         <section class="arena-card">
@@ -253,6 +270,7 @@
     </main>
   </div>
 
+  <script src="js/collision.js"></script>
   <script src="js/obstacles.js"></script>
   <script src="js/main.js"></script>
 </body>
