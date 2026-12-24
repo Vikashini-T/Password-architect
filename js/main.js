@@ -1,5 +1,5 @@
 /* =========================================================================
- * Password Architect (G0461) - Initial Playable Foundation
+ * Password Architect - Initial Playable Foundation
  * Separated into:
  *   1. PasswordValidator  (pure validation logic, no canvas/rendering)
  *   2. GameStateManager   (score, state machine, duplicate prevention)

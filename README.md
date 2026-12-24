@@ -1,4 +1,4 @@
-﻿# Password Architect (G0461)
+﻿# Password Architect
 
 Password Architect is a browser-based, cyber-security training game. Move Architect-01 through a neon construction zone, collect character fragments, and build passwords that satisfy the active security rules.
 
