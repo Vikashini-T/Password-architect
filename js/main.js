@@ -149,9 +149,11 @@ class Player {
     this.y = y;
     this.vx = 0;
     this.vy = 0;
+    this.speed = 290; // pixels per second
     this.radius = 22;
     this.state = "idle"; // "idle" | "moving"
     this.facing = 0;
+    this.tilt = 0;
     this.animTime = 0;
   }
 
@@ -160,14 +162,54 @@ class Player {
     this.y = y;
   }
 
-  update(dt) {
+  update(dt, input, bounds) {
     this.animTime += dt;
-    const speed = Math.hypot(this.vx, this.vy);
-    this.state = speed > 0.1 ? "moving" : "idle";
+
+    let dx = 0;
+    let dy = 0;
+    if (input) {
+      if (input.left) dx -= 1;
+      if (input.right) dx += 1;
+      if (input.up) dy -= 1;
+      if (input.down) dy += 1;
+    }
+
+    // Normalize diagonal movement for consistent speed
+    if (dx !== 0 && dy !== 0) {
+      const invLen = 1 / Math.SQRT2;
+      dx *= invLen;
+      dy *= invLen;
+    }
+
+    const targetVx = dx * this.speed;
+    const targetVy = dy * this.speed;
+
+    // Smooth responsive velocity interpolation
+    const smoothing = Math.min(1, dt * 16);
+    this.vx += (targetVx - this.vx) * smoothing;
+    this.vy += (targetVy - this.vy) * smoothing;
+
+    if (Math.abs(this.vx) < 1) this.vx = 0;
+    if (Math.abs(this.vy) < 1) this.vy = 0;
+
+    const currentSpeed = Math.hypot(this.vx, this.vy);
+    this.state = currentSpeed > 5 ? "moving" : "idle";
+
     if (this.state === "moving") {
       this.x += this.vx * dt;
       this.y += this.vy * dt;
       this.facing = Math.atan2(this.vy, this.vx);
+      const targetTilt = (this.vx / this.speed) * 0.16;
+      this.tilt += (targetTilt - this.tilt) * Math.min(1, dt * 12);
+    } else {
+      this.tilt *= Math.max(0, 1 - dt * 10);
+    }
+
+    // Clamp player strictly inside the Canvas boundaries
+    if (bounds) {
+      const pad = this.radius + 8;
+      this.x = Math.max(pad, Math.min(bounds.width - pad, this.x));
+      this.y = Math.max(pad, Math.min(bounds.height - pad, this.y));
     }
   }
 
@@ -175,26 +217,30 @@ class Player {
     const bob =
       this.state === "idle"
         ? Math.sin(this.animTime * 3.2) * 3.5
-        : Math.sin(this.animTime * 10) * 1.5;
+        : Math.sin(this.animTime * 14) * 1.6;
     const glowPulse = 0.65 + Math.sin(this.animTime * 4) * 0.2;
+    const isMoving = this.state === "moving";
 
     ctx.save();
     ctx.translate(this.x, this.y + bob);
+    ctx.rotate(this.tilt);
 
-    // Outer visibility aura ring
-    ctx.strokeStyle = `rgba(0, 229, 255, ${(0.38 * glowPulse).toFixed(2)})`;
-    ctx.lineWidth = 2;
+    // Outer visibility aura ring (brighter when moving)
+    ctx.strokeStyle = isMoving
+      ? "rgba(44, 255, 154, 0.58)"
+      : `rgba(0, 229, 255, ${(0.38 * glowPulse).toFixed(2)})`;
+    ctx.lineWidth = isMoving ? 2.5 : 2;
     ctx.beginPath();
-    ctx.arc(0, 0, this.radius + 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, this.radius + (isMoving ? 13 : 10), 0, Math.PI * 2);
     ctx.stroke();
 
     // Moving thruster flare
-    if (this.state === "moving") {
-      ctx.fillStyle = "rgba(180, 76, 255, 0.75)";
+    if (isMoving) {
+      ctx.fillStyle = "rgba(180, 76, 255, 0.85)";
       ctx.beginPath();
-      ctx.moveTo(-8, 16);
-      ctx.lineTo(0, 30 + Math.random() * 6);
-      ctx.lineTo(8, 16);
+      ctx.moveTo(-9, 16);
+      ctx.lineTo(0, 32 + Math.sin(this.animTime * 30) * 5);
+      ctx.lineTo(9, 16);
       ctx.closePath();
       ctx.fill();
     } else {
@@ -210,8 +256,10 @@ class Player {
 
     // Armored hexagonal chassis
     ctx.fillStyle = "#0e1a3a";
-    ctx.strokeStyle = "#00e5ff";
+    ctx.strokeStyle = isMoving ? "#2cff9a" : "#00e5ff";
     ctx.lineWidth = 2.5;
+    ctx.shadowColor = isMoving ? "#2cff9a" : "#00e5ff";
+    ctx.shadowBlur = isMoving ? 18 : 8;
     ctx.beginPath();
     for (let i = 0; i < 6; i += 1) {
       const angle = (Math.PI / 3) * i - Math.PI / 2;
@@ -223,6 +271,7 @@ class Player {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.shadowBlur = 0;
 
     // Inner shoulder accent
     ctx.fillStyle = "#182854";
@@ -239,15 +288,17 @@ class Player {
     ctx.fill();
     ctx.stroke();
 
-    // Glowing neon eye slit
-    ctx.fillStyle = "#00e5ff";
-    ctx.shadowColor = "#00e5ff";
+    // Glowing neon eye slit shifting subtly in movement direction
+    const eyeShiftX = isMoving ? Math.cos(this.facing) * 2.5 : 0;
+    const eyeShiftY = isMoving ? Math.sin(this.facing) * 1.2 : 0;
+    ctx.fillStyle = isMoving ? "#2cff9a" : "#00e5ff";
+    ctx.shadowColor = isMoving ? "#2cff9a" : "#00e5ff";
     ctx.shadowBlur = 10;
-    ctx.fillRect(-7, -4, 14, 3);
+    ctx.fillRect(-7 + eyeShiftX, -4 + eyeShiftY, 14, 3);
     ctx.shadowBlur = 0;
 
     // Small shoulder antennae / status nodes
-    ctx.fillStyle = "#2cff9a";
+    ctx.fillStyle = isMoving ? "#00e5ff" : "#2cff9a";
     ctx.beginPath();
     ctx.arc(-16, -9, 2.5, 0, Math.PI * 2);
     ctx.arc(16, -9, 2.5, 0, Math.PI * 2);
@@ -388,11 +439,61 @@ class CyberCanvasRenderer {
 
     this.player = new Player(0, 0);
     this.collectibles = [];
+    this.lastTimestamp = null;
+    this.keysPressed = new Set();
 
     this.resize();
     this.initAmbientParticles();
     this.initCollectibles();
+    this.bindKeyboardInput();
     window.addEventListener("resize", () => this.resize());
+  }
+
+  bindKeyboardInput() {
+    const moveKeys = new Set([
+      "ArrowUp",
+      "ArrowDown",
+      "ArrowLeft",
+      "ArrowRight",
+      "w",
+      "a",
+      "s",
+      "d",
+    ]);
+
+    window.addEventListener("keydown", (event) => {
+      const target = event.target;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isTyping) return;
+
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      if (moveKeys.has(key)) {
+        event.preventDefault();
+        this.keysPressed.add(key);
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      this.keysPressed.delete(key);
+    });
+
+    window.addEventListener("blur", () => {
+      this.keysPressed.clear();
+    });
+  }
+
+  getMovementInput() {
+    return {
+      up: this.keysPressed.has("ArrowUp") || this.keysPressed.has("w"),
+      down: this.keysPressed.has("ArrowDown") || this.keysPressed.has("s"),
+      left: this.keysPressed.has("ArrowLeft") || this.keysPressed.has("a"),
+      right: this.keysPressed.has("ArrowRight") || this.keysPressed.has("d"),
+    };
   }
 
   resize() {
@@ -663,8 +764,11 @@ class CyberCanvasRenderer {
     }
   }
 
-  renderFrame() {
-    const dt = 0.016;
+  renderFrame(timestamp = performance.now()) {
+    if (this.lastTimestamp === null) this.lastTimestamp = timestamp;
+    const dt = Math.min(0.05, Math.max(0.001, (timestamp - this.lastTimestamp) / 1000));
+    this.lastTimestamp = timestamp;
+
     this.time += dt;
     this.pulseIntensity *= 0.94;
 
@@ -678,11 +782,14 @@ class CyberCanvasRenderer {
       token.draw(this.ctx);
     }
 
-    // Update and render player character
-    this.player.update(dt);
+    // Update and render player character with keyboard input & Canvas bounds
+    this.player.update(dt, this.getMovementInput(), {
+      width: this.width,
+      height: this.height,
+    });
     this.player.draw(this.ctx);
 
-    this.rafId = window.requestAnimationFrame(() => this.renderFrame());
+    this.rafId = window.requestAnimationFrame((ts) => this.renderFrame(ts));
   }
 
   start() {
