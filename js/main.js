@@ -441,12 +441,82 @@ class CyberCanvasRenderer {
     this.collectibles = [];
     this.lastTimestamp = null;
     this.keysPressed = new Set();
+    this.onTokenCollect = null;
+    this.canCollectMore = () => true;
+    this.audioCtx = null;
 
     this.resize();
     this.initAmbientParticles();
     this.initCollectibles();
     this.bindKeyboardInput();
     window.addEventListener("resize", () => this.resize());
+  }
+
+  playCollectSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this.audioCtx) this.audioCtx = new AudioCtx();
+      if (this.audioCtx.state === "suspended") this.audioCtx.resume();
+
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, this.audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, this.audioCtx.currentTime + 0.09);
+      gain.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start();
+      osc.stop(this.audioCtx.currentTime + 0.12);
+    } catch {
+      // Audio playback is optional
+    }
+  }
+
+  spawnBurstAt(x, y, color, count = 14) {
+    for (let i = 0; i < count; i += 1) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.25;
+      const speed = 1.6 + Math.random() * 3.8;
+      this.burstParticles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        color,
+        radius: 2 + Math.random() * 2.2,
+      });
+    }
+  }
+
+  checkCollectibleCollisions() {
+    if (this.visualState !== "playing" && this.visualState !== "success" && this.visualState !== "failure") {
+      return;
+    }
+
+    for (const token of this.collectibles) {
+      if (token.collected) continue;
+      const dist = Math.hypot(this.player.x - token.x, this.player.y - token.y);
+      if (dist <= this.player.radius + token.radius) {
+        if (!this.canCollectMore()) {
+          if (typeof this.onMaxLengthReached === "function") {
+            this.onMaxLengthReached();
+          }
+          return;
+        }
+
+        token.collected = true;
+        const style = Collectible.STYLES[token.category] || Collectible.STYLES.uppercase;
+        this.spawnBurstAt(token.x, token.y, style.color, 16);
+        this.playCollectSound();
+
+        if (typeof this.onTokenCollect === "function") {
+          this.onTokenCollect(token);
+        }
+      }
+    }
   }
 
   bindKeyboardInput() {
@@ -536,26 +606,38 @@ class CyberCanvasRenderer {
   layoutCollectibles() {
     if (!this.collectibles || this.collectibles.length === 0) return;
 
-    const leftX = Math.max(46, this.width * 0.06);
-    const rightX = Math.min(this.width - 46, this.width * 0.94);
-    const topY = Math.max(135, this.height * 0.2);
-    const bottomY = Math.min(this.height - 100, this.height * 0.84);
-    const spanY = bottomY - topY;
+    const minX = 56;
+    const maxX = Math.max(minX + 100, this.width - 56);
+    const minY = 120;
+    const maxY = Math.max(minY + 100, this.height - 96);
+    const placed = [];
 
-    const half = Math.ceil(this.collectibles.length / 2);
-    this.collectibles.forEach((token, idx) => {
-      if (idx < half) {
-        const t = half > 1 ? idx / (half - 1) : 0.5;
-        const offsetX = idx % 2 === 0 ? 0 : 28;
-        token.setBasePosition(leftX + offsetX, topY + spanY * t);
-      } else {
-        const rIdx = idx - half;
-        const rCount = this.collectibles.length - half;
-        const t = rCount > 1 ? rIdx / (rCount - 1) : 0.5;
-        const offsetX = rIdx % 2 === 0 ? 0 : -28;
-        token.setBasePosition(rightX + offsetX, topY + spanY * t);
+    for (const token of this.collectibles) {
+      let x = minX;
+      let y = minY;
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        // Prefer side zones and outer band so tokens stay visible around the center panel
+        const side = attempt % 2 === 0 ? "left" : "right";
+        if (this.width > 980) {
+          x =
+            side === "left"
+              ? minX + Math.random() * Math.max(40, this.width * 0.16)
+              : maxX - Math.random() * Math.max(40, this.width * 0.16);
+        } else {
+          x = minX + Math.random() * (maxX - minX);
+        }
+        y = minY + Math.random() * (maxY - minY);
+
+        const tooClose = placed.some((p) => Math.hypot(p.x - x, p.y - y) < 52);
+        if (!tooClose) break;
       }
-    });
+      placed.push({ x, y });
+      token.setBasePosition(x, y);
+    }
+  }
+
+  respawnCollectibles() {
+    this.initCollectibles();
   }
 
   initAmbientParticles() {
@@ -787,6 +869,7 @@ class CyberCanvasRenderer {
       width: this.width,
       height: this.height,
     });
+    this.checkCollectibleCollisions();
     this.player.draw(this.ctx);
 
     this.rafId = window.requestAnimationFrame((ts) => this.renderFrame(ts));
@@ -830,7 +913,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const passwordInput = document.getElementById("passwordInput");
   const toggleVisibilityBtn = document.getElementById("toggleVisibilityBtn");
   const submitBtn = document.getElementById("submitBtn");
+  const removeLastBtn = document.getElementById("removeLastBtn");
   const clearBtn = document.getElementById("clearBtn");
+
+  const MAX_PASSWORD_LENGTH = 16;
+  let constructedPassword = "";
+  let lastMaxLengthNotice = 0;
 
   const scorePanel = document.getElementById("scorePanel");
   const scoreValue = document.getElementById("scoreValue");
@@ -898,6 +986,31 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const renderer = new CyberCanvasRenderer(canvas);
+  renderer.canCollectMore = () => constructedPassword.length < MAX_PASSWORD_LENGTH;
+  renderer.onTokenCollect = (token) => {
+    if (constructedPassword.length >= MAX_PASSWORD_LENGTH) return;
+    constructedPassword += token.value;
+    passwordInput.value = constructedPassword;
+    const evaluation = PasswordValidator.evaluate(constructedPassword);
+    updateChecklist(evaluation, false);
+    setFeedback(
+      `Collected "${token.value}" (${token.category}). Current length: ${constructedPassword.length}/${MAX_PASSWORD_LENGTH}.`,
+      "neutral",
+      "COLLECTED",
+      "state-playing"
+    );
+  };
+  renderer.onMaxLengthReached = () => {
+    const now = performance.now();
+    if (now - lastMaxLengthNotice < 1200) return;
+    lastMaxLengthNotice = now;
+    setFeedback(
+      `Maximum password length (${MAX_PASSWORD_LENGTH} characters) reached. Submit or remove characters to collect more.`,
+      "warning",
+      "MAX LENGTH",
+      "state-failure"
+    );
+  };
   renderer.start();
 
   function updateChecklist(evaluation, highlightMissing = false) {
@@ -916,7 +1029,7 @@ document.addEventListener("DOMContentLoaded", () => {
     reqProgress.textContent = `${evaluation.passedCount} / ${evaluation.total}`;
     strengthFill.style.width = `${evaluation.strengthPercent}%`;
     strengthLabel.textContent = `${evaluation.strengthPercent}%`;
-    charCount.textContent = `${passwordInput.value.length}`;
+    charCount.textContent = `${constructedPassword.length} / ${MAX_PASSWORD_LENGTH}`;
     renderer.setStrength(evaluation.strengthPercent / 100);
   }
 
@@ -937,12 +1050,14 @@ document.addEventListener("DOMContentLoaded", () => {
     displayedScore = 0;
     scoreValue.textContent = "0";
     verifiedCount.textContent = "0";
+    constructedPassword = "";
     passwordInput.value = "";
     passwordInput.type = "password";
     toggleVisibilityBtn.textContent = "SHOW";
+    renderer.respawnCollectibles();
     updateChecklist(PasswordValidator.evaluate(""), false);
     setFeedback(
-      "Enter a password that meets all requirements, then click Submit.",
+      "Move with Arrow keys / WASD to collect tokens or type directly, then click Submit.",
       "neutral",
       "READY",
       "state-playing"
@@ -976,12 +1091,27 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function handleRemoveLast() {
+    if (constructedPassword.length === 0) return;
+    constructedPassword = constructedPassword.slice(0, -1);
+    passwordInput.value = constructedPassword;
+    const evaluation = PasswordValidator.evaluate(constructedPassword);
+    updateChecklist(evaluation, false);
+    setFeedback(
+      `Removed last character. Current length: ${constructedPassword.length}/${MAX_PASSWORD_LENGTH}.`,
+      "neutral",
+      "READY",
+      "state-playing"
+    );
+  }
+
   function handleClear() {
+    constructedPassword = "";
     passwordInput.value = "";
     const emptyEval = PasswordValidator.evaluate("");
     updateChecklist(emptyEval, false);
     setFeedback(
-      "Password cleared. Enter a new password to verify.",
+      "Password cleared. Collect new tokens or enter a password to verify.",
       "neutral",
       "READY",
       "state-playing"
@@ -1009,10 +1139,15 @@ document.addEventListener("DOMContentLoaded", () => {
   menuNavBtn.addEventListener("click", handleBackToMenu);
 
   submitBtn.addEventListener("click", handleSubmit);
+  removeLastBtn.addEventListener("click", handleRemoveLast);
   clearBtn.addEventListener("click", handleClear);
 
   passwordInput.addEventListener("input", () => {
-    const evaluation = PasswordValidator.evaluate(passwordInput.value);
+    if (passwordInput.value.length > MAX_PASSWORD_LENGTH) {
+      passwordInput.value = passwordInput.value.slice(0, MAX_PASSWORD_LENGTH);
+    }
+    constructedPassword = passwordInput.value;
+    const evaluation = PasswordValidator.evaluate(constructedPassword);
     updateChecklist(evaluation, false);
   });
 
