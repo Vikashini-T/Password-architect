@@ -164,15 +164,17 @@
     <section id="levelCompleteScreen" class="overlay-screen hidden" aria-label="Level 1 complete">
       <div class="overlay-card info-card level-complete-card">
         <div class="cyber-tag">TRAINING // COMPLETE</div>
-        <h2>LEVEL 1 COMPLETED</h2>
-        <p>You built and verified passwords across all three training challenges. Your score carries into the next level.</p>
+        <h2 id="levelCompleteTitle">LEVEL COMPLETED</h2>
+        <p id="levelCompleteMessage">Congratulations on securing the level.</p>
+        <div class="achievement-banner"><span>SECURITY ACHIEVEMENT</span><strong id="levelAchievement">SECURITY RULES VERIFIED</strong></div>
         <div class="level-results">
-          <div><span>LEVEL 1 SCORE</span><strong id="levelFinalScore">0000</strong></div>
+          <div><span id="levelScoreLabel">FINAL SCORE</span><strong id="levelFinalScore">0000</strong></div>
           <div><span>CHALLENGES COMPLETED</span><strong id="levelChallengeCount">3 / 3</strong></div>
         </div>
         <div class="nav-actions">
-          <button id="continueLevelBtn" class="btn btn-primary" type="button">CONTINUE TO LEVEL 2</button>
-          <button id="levelCompleteMenuBtn" class="btn btn-secondary" type="button">BACK TO MENU</button>
+          <button id="continueLevelBtn" class="btn btn-primary" type="button">CONTINUE TO NEXT LEVEL</button>
+          <button id="replayLevelBtn" class="btn btn-secondary" type="button">REPLAY LEVEL</button>
+          <button id="levelCompleteMenuBtn" class="btn btn-secondary" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>

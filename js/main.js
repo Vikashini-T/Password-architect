@@ -188,7 +188,10 @@ const GameStateManager = {
   COLLECT_POINTS: 10,
   CHALLENGE_BONUS: 50,
   LEVEL_BONUS: 100,
-  LEVEL_COMPLETION_CHALLENGES: new Set([3, 7]),
+  LEVEL_CONFIG: {
+    1: { firstChallenge: 1, challengeCount: 3 },
+    2: { firstChallenge: 4, challengeCount: 4 },
+  },
 
   state: "initial", // "initial" | "playing" | "success" | "failure"
   score: 0,
@@ -196,9 +199,15 @@ const GameStateManager = {
   challengeBonus: 0,
   levelCompletionBonus: 0,
   challengeNumber: 1,
+  currentLevel: 1,
+  currentRound: 1,
+  unlockedLevel: 1,
+  replayingLevel: false,
   currentChallenge: null,
   submittedPasswords: new Set(),
   awardedObjectives: new Set(),
+  completedChallenges: new Set(),
+  completedLevels: new Set(),
 
   award(points, objectiveId, kind = "other") {
     if (this.awardedObjectives.has(objectiveId)) return 0;
@@ -232,6 +241,28 @@ const GameStateManager = {
     if (!this.currentChallenge) this.initChallenge();
   },
 
+  beginLevel(level, { replay = false } = {}) {
+    const config = this.LEVEL_CONFIG[level];
+    if (!config || level > this.unlockedLevel) return false;
+    this.currentLevel = level;
+    this.currentRound = 1;
+    this.replayingLevel = replay;
+    this.challengeNumber = config.firstChallenge;
+    this.currentChallenge = PasswordValidator.generateRequirements(this.challengeNumber);
+    this.state = "initial";
+    return true;
+  },
+
+  getCompletedChallengeCount(level = this.currentLevel) {
+    const config = this.LEVEL_CONFIG[level];
+    if (!config) return 0;
+    let completed = 0;
+    for (let challenge = config.firstChallenge; challenge < config.firstChallenge + config.challengeCount; challenge += 1) {
+      if (this.completedChallenges.has(challenge)) completed += 1;
+    }
+    return completed;
+  },
+
   advanceChallenge() {
     this.challengeNumber += 1;
     return this.initChallenge();
@@ -262,7 +293,8 @@ const GameStateManager = {
       };
     }
 
-    if (this.submittedPasswords.has(password)) {
+    const repeatedPassword = this.submittedPasswords.has(password);
+    if (repeatedPassword && !this.replayingLevel) {
       this.state = "failure";
       return {
         status: "duplicate",
@@ -274,27 +306,42 @@ const GameStateManager = {
     }
 
     // Valid unique password: 100 base + 50 bonus for satisfying all requirements
-    this.submittedPasswords.add(password);
-    const pointsAwarded = this.award(this.BASE_POINTS, `password:${password}`, "submission")
+    if (!repeatedPassword) this.submittedPasswords.add(password);
+    const completedChallenge = this.challengeNumber;
+    const config = this.LEVEL_CONFIG[this.currentLevel];
+    this.completedChallenges.add(completedChallenge);
+    const levelCompleted = Boolean(config
+      && completedChallenge === config.firstChallenge + config.challengeCount - 1
+      && this.getCompletedChallengeCount(this.currentLevel) >= config.challengeCount);
+    const pointsAwarded = (repeatedPassword ? 0 : this.award(this.BASE_POINTS, `password:${password}`, "submission"))
       + this.award(this.BONUS_POINTS, `requirements:${this.challengeNumber}`, "requirements")
       + this.award(this.CHALLENGE_BONUS, `challenge:${this.challengeNumber}`, "challenge");
-    const completedChallenge = this.challengeNumber;
-    const completedLevel = this.LEVEL_COMPLETION_CHALLENGES.has(completedChallenge);
-    const levelPoints = completedLevel
-      ? this.award(this.LEVEL_BONUS, `level:${completedChallenge === 3 ? 1 : 2}`, "level")
+    const levelPoints = levelCompleted
+      ? this.award(this.LEVEL_BONUS, `level:${this.currentLevel}`, "level")
       : 0;
     const totalAwarded = pointsAwarded + levelPoints;
     this.state = "success";
-
-    const nextChallenge = this.advanceChallenge();
+    this.currentRound += 1;
+    let nextChallenge = null;
+    if (levelCompleted) {
+      this.completedLevels.add(this.currentLevel);
+      this.unlockedLevel = Math.max(this.unlockedLevel, this.currentLevel + 1);
+    } else {
+      nextChallenge = this.advanceChallenge();
+    }
 
     return {
       status: "success",
       pointsAwarded: totalAwarded,
-      completedLevel,
+      levelCompleted,
+      completedChallenge,
+      completedChallengeCount: this.getCompletedChallengeCount(this.currentLevel),
+      levelNumber: this.currentLevel,
       evaluation,
       nextChallenge,
-      message: `Password Accepted! +${totalAwarded} pts${completedLevel ? ` including +${this.LEVEL_BONUS} level bonus` : ""}. Next objective: ${nextChallenge.name}!`,
+      message: levelCompleted
+        ? `Level ${this.currentLevel} completed! +${totalAwarded} pts.`
+        : `Password Accepted! +${totalAwarded} pts${repeatedPassword ? " (previous password, no repeat reward)" : ""}. Next objective: ${nextChallenge.name}!`,
     };
   },
 
@@ -305,8 +352,14 @@ const GameStateManager = {
     this.challengeBonus = 0;
     this.levelCompletionBonus = 0;
     this.challengeNumber = 1;
+    this.currentLevel = 1;
+    this.currentRound = 1;
+    this.unlockedLevel = 1;
+    this.replayingLevel = false;
     this.submittedPasswords.clear();
     this.awardedObjectives.clear();
+    this.completedChallenges.clear();
+    this.completedLevels.clear();
     this.initChallenge();
   },
 };
@@ -1125,6 +1178,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const completeBackBtn = document.getElementById("completeBackBtn");
   const continueLevelBtn = document.getElementById("continueLevelBtn");
   const levelCompleteMenuBtn = document.getElementById("levelCompleteMenuBtn");
+  const replayLevelBtn = document.getElementById("replayLevelBtn");
   const menuNavBtn = document.getElementById("menuNavBtn");
   const resetBtn = document.getElementById("resetBtn");
   const retryRoundBtn = document.getElementById("retryRoundBtn");
@@ -1143,7 +1197,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const introObjective = document.getElementById("introObjective");
   const introEditText = document.getElementById("introEditText");
   const levelFinalScore = document.getElementById("levelFinalScore");
+  const levelScoreLabel = document.getElementById("levelScoreLabel");
   const levelChallengeCount = document.getElementById("levelChallengeCount");
+  const levelAchievement = document.getElementById("levelAchievement");
+  const levelCompleteTitle = document.getElementById("levelCompleteTitle");
+  const levelCompleteMessage = document.getElementById("levelCompleteMessage");
 
   const passwordInput = document.getElementById("passwordInput");
   const toggleVisibilityBtn = document.getElementById("toggleVisibilityBtn");
@@ -1155,8 +1213,6 @@ document.addEventListener("DOMContentLoaded", () => {
   let constructedPassword = "";
   let lastMaxLengthNotice = 0;
   const ROUND_SECONDS = 45;
-  let currentLevel = 1;
-  let currentRound = 1;
   let secondsLeft = ROUND_SECONDS;
   let roundTimer = null;
   let roundFailed = false;
@@ -1290,7 +1346,9 @@ document.addEventListener("DOMContentLoaded", () => {
   renderer.start();
 
   function updateRoundHud() {
-    const roundsInLevel = currentLevel === 1 ? 3 : 4;
+    const currentLevel = GameStateManager.currentLevel;
+    const currentRound = GameStateManager.currentRound;
+    const roundsInLevel = GameStateManager.LEVEL_CONFIG[currentLevel]?.challengeCount || 1;
     const roundText = `${String(currentRound).padStart(2, "0")} / ${String(roundsInLevel).padStart(2, "0")}`;
     roundValue.textContent = roundText;
     roundShort.textContent = String(currentRound).padStart(2, "0");
@@ -1305,7 +1363,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.clearInterval(roundTimer);
     roundFailed = false;
     retryRoundBtn.classList.add("hidden");
-    if (currentLevel === 1) {
+    if (GameStateManager.currentLevel === 1) {
       timerValue.textContent = "—";
       return;
     }
@@ -1373,13 +1431,7 @@ document.addEventListener("DOMContentLoaded", () => {
     displayedScore = 0;
     scoreValue.textContent = "0000";
     verifiedCount.textContent = "0";
-    constructedPassword = "";
-    passwordInput.value = "";
-    passwordInput.type = "password";
-    toggleVisibilityBtn.textContent = "SHOW";
-    renderer.respawnCollectibles();
-    currentLevel = 1;
-    currentRound = 1;
+    resetLevelTemporaryState();
     renderer.hazardsEnabled = false;
     updateRoundHud();
     renderRequirements(GameStateManager.currentChallenge);
@@ -1400,7 +1452,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function startCurrentLevel() {
     GameStateManager.startGame();
-    renderer.hazardsEnabled = currentLevel > 1;
+    renderer.hazardsEnabled = GameStateManager.currentLevel > 1;
     showScreen("playing");
     updateRoundHud();
     startRoundClock();
@@ -1408,7 +1460,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function prepareLevelIntro(level) {
-    currentLevel = level;
     introLevelTag.textContent = level === 1 ? "LEVEL 01 / TRAINING" : "LEVEL 02 / FIREWALL RUN";
     introTitle.textContent = level === 1 ? "Build your first strong password." : "Secure the firewall network.";
     introObjective.textContent = level === 1
@@ -1434,23 +1485,9 @@ document.addEventListener("DOMContentLoaded", () => {
       renderer.setState("success");
       constructedPassword = "";
       passwordInput.value = "";
-      currentRound += 1;
-      const roundsInLevel = currentLevel === 1 ? 3 : 4;
-      if (currentRound > roundsInLevel) {
-        currentLevel += 1;
-        currentRound = 1;
-      }
-      if (currentLevel === 2 && roundsInLevel === 3) {
+      if (result.levelCompleted) {
         window.clearInterval(roundTimer);
-        levelFinalScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
-        levelChallengeCount.textContent = "3 / 3";
-        renderer.hazardsEnabled = false;
-        showScreen("levelComplete");
-        return;
-      }
-      if (currentLevel > 2) {
-        window.clearInterval(roundTimer);
-        showScreen("complete");
+        showLevelVictory(result);
         return;
       }
       updateRoundHud();
@@ -1503,8 +1540,65 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function continueToLevelTwo() {
-    prepareLevelIntro(2);
+    const nextLevel = GameStateManager.currentLevel + 1;
+    if (!GameStateManager.beginLevel(nextLevel)) return;
+    resetLevelTemporaryState();
+    renderer.hazardsEnabled = nextLevel > 1;
+    renderRequirements(GameStateManager.currentChallenge);
+    updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
+    prepareLevelIntro(nextLevel);
     showScreen("levelIntro");
+  }
+
+  function resetLevelTemporaryState() {
+    constructedPassword = "";
+    lastMaxLengthNotice = 0;
+    passwordInput.value = "";
+    passwordInput.type = "password";
+    toggleVisibilityBtn.textContent = "SHOW";
+    renderer.respawnCollectibles();
+    renderer.keysPressed.clear();
+    renderer.player.setPosition(renderer.width / 2, renderer.height / 2);
+    renderer.player.vx = 0;
+    renderer.player.vy = 0;
+    renderer.firewallHitAt = -Infinity;
+    retryRoundBtn.classList.add("hidden");
+    roundFailed = false;
+  }
+
+  function showLevelVictory(result) {
+    const level = result.levelNumber;
+    const config = GameStateManager.LEVEL_CONFIG[level];
+    levelScoreLabel.textContent = "FINAL SCORE";
+    levelFinalScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
+    levelChallengeCount.textContent = `${GameStateManager.getCompletedChallengeCount(level)} / ${config.challengeCount}`;
+    levelAchievement.textContent = result.evaluation.strengthCategory === "Very Strong"
+      ? "VERY STRONG PASSWORD ARCHITECT"
+      : "SECURITY RULES VERIFIED";
+    levelCompleteTitle.textContent = `LEVEL ${level} COMPLETED`;
+    levelCompleteMessage.textContent = `Excellent work! You completed all ${config.challengeCount} challenges and secured this level.`;
+
+    const nextLevel = level + 1;
+    const canContinue = Boolean(GameStateManager.LEVEL_CONFIG[nextLevel] && GameStateManager.unlockedLevel >= nextLevel);
+    continueLevelBtn.disabled = !canContinue;
+    continueLevelBtn.textContent = canContinue ? `CONTINUE TO LEVEL ${nextLevel}` : "NEXT LEVEL UNAVAILABLE";
+    replayLevelBtn.textContent = `REPLAY LEVEL ${level}`;
+    renderer.hazardsEnabled = false;
+    showScreen("levelComplete");
+  }
+
+  function replayCurrentLevel() {
+    const level = GameStateManager.currentLevel;
+    if (!GameStateManager.beginLevel(level, { replay: true })) return;
+    resetLevelTemporaryState();
+    renderer.hazardsEnabled = level > 1;
+    renderRequirements(GameStateManager.currentChallenge);
+    updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
+    setFeedback("Level replay started. Your run score is preserved.", "neutral", "READY", "state-playing");
+    GameStateManager.startGame();
+    showScreen("playing");
+    updateRoundHud();
+    startRoundClock();
   }
 
   function retryRound() {
@@ -1521,9 +1615,10 @@ document.addEventListener("DOMContentLoaded", () => {
   playGameBtn.addEventListener("click", handleStart);
   instructionsPlayBtn.addEventListener("click", handleStart);
   playAgainBtn.addEventListener("click", handleStart);
-  resetBtn.addEventListener("click", handleStart);
+  resetBtn.addEventListener("click", replayCurrentLevel);
   startLevelBtn.addEventListener("click", startCurrentLevel);
   continueLevelBtn.addEventListener("click", continueToLevelTwo);
+  replayLevelBtn.addEventListener("click", replayCurrentLevel);
   introBackBtn.addEventListener("click", handleBackToMenu);
   levelCompleteMenuBtn.addEventListener("click", handleBackToMenu);
   retryRoundBtn.addEventListener("click", retryRound);

@@ -970,3 +970,7 @@ body { background: #080d16; }
 .level-results span { color:#92a9c1; font:.65rem var(--font-mono); letter-spacing:.12em; }
 .level-results strong { color:#4be2da; font:1.55rem var(--font-mono); }
 @media(max-width:640px) { .level-results { grid-template-columns:1fr; } }
+.achievement-banner { max-width:520px; display:grid; gap:7px; margin:0 auto 14px; padding:14px 16px; border:1px solid rgba(73,226,216,.42); border-radius:10px; background:linear-gradient(120deg,rgba(38,115,125,.18),rgba(120,74,180,.12)); box-shadow:0 0 20px rgba(73,226,216,.08); }
+.achievement-banner span { color:#98afc5; font:.62rem var(--font-mono); letter-spacing:.14em; }
+.achievement-banner strong { color:#5ce8de; font:.85rem var(--font-mono); letter-spacing:.08em; }
+.btn:disabled { opacity:.48; cursor:not-allowed; filter:saturate(.35); transform:none; box-shadow:none; }
