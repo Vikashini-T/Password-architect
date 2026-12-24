@@ -200,6 +200,18 @@
       </div>
     </section>
 
+    <section id="pauseScreen" class="overlay-screen hidden" aria-label="Game paused">
+      <div class="overlay-card info-card level-complete-card">
+        <div class="cyber-tag">SYSTEM // PAUSED</div>
+        <h2>RUN PAUSED</h2>
+        <p>Your challenge timer and the arena are paused. Resume when you are ready.</p>
+        <div class="nav-actions">
+          <button id="resumeBtn" class="btn btn-primary" type="button">RESUME CHALLENGE</button>
+          <button id="pauseMenuBtn" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
     <main id="gameplayPanel" class="gameplay-panel hidden" aria-label="Password Architect game">
       <section class="mission-heading">
         <div>
@@ -210,6 +222,7 @@
         <div class="level-track" aria-label="Game levels">
           <button id="menuNavBtn" class="btn btn-secondary" type="button">MENU</button>
           <button id="resetBtn" class="btn btn-secondary" type="button">RESTART LEVEL</button>
+          <button id="pauseBtn" class="btn btn-secondary" type="button">PAUSE</button>
           <div class="level-chip active" id="levelOneChip"><b>01</b><span>TRAINING</span></div>
           <div class="level-chip" id="levelTwoChip"><b>02</b><span>FIREWALL RUN</span></div>
         </div>
@@ -217,7 +230,11 @@
       <section class="run-stats" aria-label="Run status">
         <div id="scorePanel"><span>LEVEL SCORE</span><strong id="scoreValue">0000</strong><i id="scorePopup" class="score-popup" aria-hidden="true">+10</i></div>
         <div><span>ROUND</span><strong id="roundValue">01 / 04</strong></div>
-        <div><span>TIME LEFT</span><strong id="timerValue">45s</strong></div>
+        <div id="timerStat" class="timer-stat">
+          <span id="timerLabel">TIME LEFT <i id="timerWarning" class="timer-warning hidden" aria-label="Low time warning">!</i></span>
+          <strong id="timerValue">NO LIMIT</strong>
+          <div id="timerTrack" class="timer-track hidden" aria-hidden="true"><i id="timerProgress"></i></div>
+        </div>
         <div><span>SECURITY RATING</span><strong id="securityRating">UNTESTED</strong></div>
         <div id="lifeStat" class="life-stat hidden"><span>SHIELD LIVES</span><strong id="livesValue" aria-live="polite">♥ ♥ ♥</strong></div>
       </section>

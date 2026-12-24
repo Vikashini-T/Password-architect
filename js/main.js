@@ -705,6 +705,7 @@ class CyberCanvasRenderer {
     this.hazardsEnabled = false;
     this.advancedMode = false;
     this.onObstacleHit = null;
+    this.onFrame = null;
     this.level = 1;
     this.challengePhase = 1;
     this.lastTimestamp = null;
@@ -1169,12 +1170,13 @@ class CyberCanvasRenderer {
 
     this.time += dt;
     this.pulseIntensity *= 0.94;
+    if (typeof this.onFrame === "function") this.onFrame(timestamp);
 
     this.drawBackgroundGrid();
     this.drawParticles();
 
     if (this.hazardsEnabled) {
-      this.obstacles.forEach((obstacle) => obstacle.update(dt));
+      if (this.visualState === "playing") this.obstacles.forEach((obstacle) => obstacle.update(dt));
       this.obstacles.forEach((obstacle) => obstacle.draw(this.ctx));
     }
 
@@ -1228,6 +1230,7 @@ document.addEventListener("DOMContentLoaded", () => {
     complete: document.getElementById("completeScreen"),
     levelComplete: document.getElementById("levelCompleteScreen"),
     gameOver: document.getElementById("gameOverScreen"),
+    paused: document.getElementById("pauseScreen"),
   };
 
   // Menu & Navigation buttons
@@ -1247,6 +1250,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const menuNavBtn = document.getElementById("menuNavBtn");
   const resetBtn = document.getElementById("resetBtn");
   const retryRoundBtn = document.getElementById("retryRoundBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const gameOverReplayBtn = document.getElementById("gameOverReplayBtn");
   const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
   const gameOverScore = document.getElementById("gameOverScore");
@@ -1255,6 +1261,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const roundValue = document.getElementById("roundValue");
   const roundShort = document.getElementById("roundShort");
   const timerValue = document.getElementById("timerValue");
+  const timerStat = document.getElementById("timerStat");
+  const timerLabel = document.getElementById("timerLabel");
+  const timerWarning = document.getElementById("timerWarning");
+  const timerTrack = document.getElementById("timerTrack");
+  const timerProgress = document.getElementById("timerProgress");
   const securityRating = document.getElementById("securityRating");
   const levelHeading = document.getElementById("levelHeading");
   const levelOneChip = document.getElementById("levelOneChip");
@@ -1287,9 +1298,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const MAX_PASSWORD_LENGTH = 16;
   let constructedPassword = "";
   let lastMaxLengthNotice = 0;
-  const ROUND_SECONDS = 45;
-  let secondsLeft = ROUND_SECONDS;
-  let roundTimer = null;
+  const CHALLENGE_SECONDS = 60;
+  let timerEndsAt = 0;
+  let timerActive = false;
+  let timerPausedAt = null;
+  let lastTimerSecond = null;
   let roundFailed = false;
 
   const scorePanel = document.getElementById("scorePanel");
@@ -1334,6 +1347,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentScreen = "menu";
 
   function showScreen(screenName) {
+    const previousScreen = currentScreen;
     currentScreen = screenName;
     for (const [key, element] of Object.entries(screens)) {
       if (element) {
@@ -1345,13 +1359,14 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelector(".hud-header").classList.toggle("hidden", inGameplay);
     menuNavBtn.classList.toggle("hidden", !inGameplay);
     resetBtn.classList.toggle("hidden", !inGameplay);
+    pauseBtn.classList.toggle("hidden", !inGameplay);
 
     if (screenName === "complete" && finalScoreValue) {
       finalScoreValue.textContent = `${GameStateManager.score}`;
     }
 
     renderer.setState(inGameplay ? "playing" : "initial");
-    if (inGameplay) renderer.resize();
+    if (inGameplay && previousScreen !== "paused") renderer.resize();
   }
 
   function animateScoreTo(target, delta = 0) {
@@ -1419,12 +1434,9 @@ document.addEventListener("DOMContentLoaded", () => {
     void lifeStat.offsetWidth;
     lifeStat.classList.add("life-hit");
     window.setTimeout(() => lifeStat.classList.remove("life-hit"), 520);
-    if (GameStateManager.currentRound >= 3) {
-      secondsLeft = Math.max(0, secondsLeft - 5);
-      timerValue.textContent = `${secondsLeft}s`;
-    }
+    if (timerActive) timerEndsAt -= 5000;
     setFeedback(
-      GameStateManager.currentRound >= 3
+      timerActive
         ? `Blocker collision! One life and 5 seconds lost. ${livesRemaining} ${livesRemaining === 1 ? "life" : "lives"} remaining.`
         : `Blocker collision! One life lost. ${livesRemaining} ${livesRemaining === 1 ? "life" : "lives"} remaining.`,
       "warning",
@@ -1432,8 +1444,9 @@ document.addEventListener("DOMContentLoaded", () => {
       "state-failure"
     );
     if (livesRemaining <= 0) triggerGameOver();
-    else if (GameStateManager.currentRound >= 3 && secondsLeft === 0) expireRound();
+    else if (timerActive) updateChallengeTimer(performance.now());
   };
+  renderer.onFrame = (timestamp) => updateChallengeTimer(timestamp);
   renderer.start();
 
   function updateRoundHud() {
@@ -1451,9 +1464,19 @@ document.addEventListener("DOMContentLoaded", () => {
     arenaModeText.textContent = currentLevel === 1
       ? "FREE EXPLORATION / NO BLOCKERS"
       : currentRound === 1 ? "ADVANCED CONSTRUCTION / SAFE ZONE"
-        : currentRound === 2 ? "MOVING FIREWALLS / NO TIMER" : "FIREWALL RUN / TIMER ACTIVE";
+        : currentRound === 2 ? "MOVING FIREWALLS / 60S CLOCK" : "FIREWALL RUN / 60S CLOCK";
     blockerStatus.textContent = currentLevel === 1 || currentRound === 1 ? "OFF" : "ACTIVE";
     lifeStat.classList.toggle("hidden", currentLevel !== 2);
+    timerStat.classList.toggle("untimed", currentLevel === 1);
+    timerTrack.classList.toggle("hidden", currentLevel === 1);
+    timerLabel.firstChild.textContent = currentLevel === 1 ? "TIME STATUS " : "TIME LEFT ";
+    if (currentLevel === 1) {
+      timerStat.classList.remove("low-time");
+      timerActive = false;
+      timerWarning.classList.add("hidden");
+      timerValue.textContent = "NO LIMIT";
+      timerProgress.style.width = "100%";
+    }
     renderLives();
   }
 
@@ -1466,38 +1489,60 @@ document.addEventListener("DOMContentLoaded", () => {
   function triggerGameOver() {
     if (GameStateManager.state === "gameover") return;
     GameStateManager.state = "gameover";
-    window.clearInterval(roundTimer);
+    stopChallengeTimer();
     gameOverScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
     const challengeCount = GameStateManager.LEVEL_CONFIG[GameStateManager.currentLevel].challengeCount;
     gameOverChallenges.textContent = `${GameStateManager.getCompletedChallengeCount()} / ${challengeCount}`;
     showScreen("gameOver");
   }
 
-  function startRoundClock() {
-    window.clearInterval(roundTimer);
+  function startChallengeTimer() {
     roundFailed = false;
     retryRoundBtn.classList.add("hidden");
-    if (GameStateManager.currentLevel === 1 || GameStateManager.currentRound < 3) {
-      timerValue.textContent = "—";
+    timerPausedAt = null;
+    lastTimerSecond = null;
+    if (GameStateManager.currentLevel !== 2) {
+      timerActive = false;
+      timerValue.textContent = "NO LIMIT";
+      timerWarning.classList.add("hidden");
+      timerTrack.classList.add("hidden");
       return;
     }
-    secondsLeft = ROUND_SECONDS;
-    timerValue.textContent = `${secondsLeft}s`;
-    roundTimer = window.setInterval(() => {
-      if (currentScreen !== "playing" || roundFailed) return;
-      secondsLeft -= 1;
-      timerValue.textContent = `${secondsLeft}s`;
-      if (secondsLeft <= 0) expireRound();
-    }, 1000);
+    timerActive = true;
+    timerTrack.classList.remove("hidden");
+    timerEndsAt = performance.now() + CHALLENGE_SECONDS * 1000;
+    updateChallengeTimer(performance.now());
   }
 
-  function expireRound() {
+  function stopChallengeTimer() {
+    timerActive = false;
+    timerPausedAt = null;
+  }
+
+  function updateChallengeTimer(timestamp) {
+    if (!timerActive || currentScreen !== "playing" || timerPausedAt !== null) return;
+    const remainingMs = Math.max(0, timerEndsAt - timestamp);
+    const totalSeconds = Math.ceil(remainingMs / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    if (totalSeconds !== lastTimerSecond) {
+      timerValue.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+      lastTimerSecond = totalSeconds;
+    }
+    timerProgress.style.width = `${(remainingMs / (CHALLENGE_SECONDS * 1000)) * 100}%`;
+    const isLow = remainingMs > 0 && remainingMs <= 15000;
+    timerStat.classList.toggle("low-time", isLow);
+    timerWarning.classList.toggle("hidden", !isLow);
+    if (remainingMs <= 0) expireChallenge();
+  }
+
+  function expireChallenge() {
     if (roundFailed) return;
     roundFailed = true;
-    window.clearInterval(roundTimer);
+    stopChallengeTimer();
     renderer.setState("failure");
     retryRoundBtn.classList.remove("hidden");
-    setFeedback("Time expired. Retry this round and keep your run score.", "error", "TIME UP", "state-failure");
+    setFeedback("Time's Up! Challenge failed. Retry this challenge to try again.", "error", "TIME UP", "state-failure");
   }
 
   function updateChecklist(evaluation, highlightMissing = false) {
@@ -1568,7 +1613,7 @@ document.addEventListener("DOMContentLoaded", () => {
     GameStateManager.startGame();
     showScreen("playing");
     updateRoundHud();
-    startRoundClock();
+    startChallengeTimer();
     passwordInput.blur();
   }
 
@@ -1579,7 +1624,7 @@ document.addEventListener("DOMContentLoaded", () => {
     introTitle.textContent = level === 1 ? "Build your first strong password." : "Secure the firewall network.";
     introObjective.textContent = level === 1
       ? "Explore the training zone, collect character fragments, and complete three password challenges."
-      : "Complete three advanced password challenges with three lives. Moving blockers arrive in Challenge 2; the countdown starts in Challenge 3.";
+      : "Complete three advanced password challenges with three lives. Each challenge has a 60-second timer; moving blockers appear from Challenge 2 onward.";
     introEditText.textContent = level === 1
       ? "Use Undo or Clear to correct your password, then choose Verify. This training level has no timer or blockers."
       : "Use Undo or Clear to edit your password, then choose Verify. Firewall contact costs five seconds.";
@@ -1614,17 +1659,17 @@ document.addEventListener("DOMContentLoaded", () => {
     updateHud(result.pointsAwarded);
 
     if (result.status === "success") {
+      stopChallengeTimer();
       setFeedback(result.message, "success", "ACCEPTED", "state-success");
       renderer.setState("success");
       constructedPassword = "";
       passwordInput.value = "";
       if (result.levelCompleted) {
-        window.clearInterval(roundTimer);
         showLevelVictory(result);
         return;
       }
       updateRoundHud();
-      startRoundClock();
+      startChallengeTimer();
       renderRequirements(result.nextChallenge);
       updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
       renderer.respawnCollectibles();
@@ -1668,9 +1713,27 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function handleBackToMenu() {
-    window.clearInterval(roundTimer);
+    stopChallengeTimer();
     document.body.classList.remove("level-two-mode");
     showScreen("menu");
+  }
+
+  function pauseGame() {
+    if (currentScreen !== "playing") return;
+    timerPausedAt = timerActive ? performance.now() : null;
+    renderer.keysPressed.clear();
+    GameStateManager.state = "paused";
+    showScreen("paused");
+  }
+
+  function resumeGame() {
+    if (currentScreen !== "paused") return;
+    const now = performance.now();
+    if (timerActive && timerPausedAt !== null) timerEndsAt += now - timerPausedAt;
+    timerPausedAt = null;
+    GameStateManager.state = "playing";
+    showScreen("playing");
+    updateChallengeTimer(now);
   }
 
   function continueToLevelTwo() {
@@ -1702,6 +1765,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showLevelVictory(result) {
+    stopChallengeTimer();
     const level = result.levelNumber;
     const config = GameStateManager.LEVEL_CONFIG[level];
     levelScoreLabel.textContent = "FINAL SCORE";
@@ -1735,7 +1799,7 @@ document.addEventListener("DOMContentLoaded", () => {
     GameStateManager.startGame();
     showScreen("playing");
     updateRoundHud();
-    startRoundClock();
+    startChallengeTimer();
   }
 
   function retryRound() {
@@ -1744,7 +1808,7 @@ document.addEventListener("DOMContentLoaded", () => {
     updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
     setFeedback("Round restarted. Collect the fragments and watch the moving barriers.", "neutral", "READY", "state-playing");
     renderer.setState("playing");
-    startRoundClock();
+    startChallengeTimer();
   }
 
   // Navigation event listeners
@@ -1758,6 +1822,9 @@ document.addEventListener("DOMContentLoaded", () => {
   introBackBtn.addEventListener("click", handleBackToMenu);
   levelCompleteMenuBtn.addEventListener("click", handleBackToMenu);
   retryRoundBtn.addEventListener("click", retryRound);
+  pauseBtn.addEventListener("click", pauseGame);
+  resumeBtn.addEventListener("click", resumeGame);
+  pauseMenuBtn.addEventListener("click", handleBackToMenu);
   gameOverReplayBtn.addEventListener("click", replayCurrentLevel);
   gameOverMenuBtn.addEventListener("click", handleBackToMenu);
 
