@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Password Architect (G0461)</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Full-viewport 2D Canvas for cyber grid, particles, and security core -->
+  <canvas id="gameCanvas" aria-label="Password Architect 2D Canvas"></canvas>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="hud-header">
+      <div class="brand">
+        <span class="brand-badge">G0461</span>
+        <h1 class="game-title">PASSWORD ARCHITECT</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span id="scoreValue" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">VERIFIED</span>
+          <span id="verifiedCount" class="stat-value">0</span>
+        </div>
+        <button id="resetBtn" class="btn btn-ghost" type="button" title="Reset Game">
+          RESET
+        </button>
+      </div>
+    </header>
+
+    <!-- Initial Game Screen Overlay -->
+    <section id="startScreen" class="overlay-screen" aria-label="Initial Game Screen">
+      <div class="overlay-card">
+        <div class="cyber-tag">CYBER / TECH // FOUNDATION</div>
+        <h2>INITIALIZE DEFENSE PROTOCOL</h2>
+        <p>
+          Construct strong passwords that satisfy every active security requirement.
+          Each unique valid password earns <strong>+100 pts</strong> plus a
+          <strong>+50 pts</strong> full-compliance bonus.
+        </p>
+        <div class="preview-rules">
+          <span>6+ Characters</span>
+          <span>Uppercase (A-Z)</span>
+          <span>Lowercase (a-z)</span>
+          <span>Number (0-9)</span>
+        </div>
+        <button id="startBtn" class="btn btn-primary btn-large" type="button">
+          START GAME
+        </button>
+      </div>
+    </section>
+
+    <!-- Central Gameplay Panel -->
+    <main id="gameplayPanel" class="gameplay-panel hidden" aria-label="Gameplay Panel">
+      <div class="panel-grid">
+        <!-- Left Column: Input & Controls -->
+        <section class="card input-card">
+          <div class="card-header">
+            <h2 class="card-title">PASSWORD TERMINAL</h2>
+            <span id="stateBadge" class="state-badge state-playing">READY</span>
+          </div>
+
+          <label class="input-label" for="passwordInput">Construct Password</label>
+          <div class="input-wrapper">
+            <input
+              id="passwordInput"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Enter password..."
+              aria-describedby="feedbackBanner"
+            />
+            <button
+              id="toggleVisibilityBtn"
+              class="btn-icon"
+              type="button"
+              aria-label="Toggle password visibility"
+              title="Show / Hide Password"
+            >
+              SHOW
+            </button>
+          </div>
+
+          <!-- Strength meter bar -->
+          <div class="strength-track" aria-hidden="true">
+            <div id="strengthFill" class="strength-fill"></div>
+          </div>
+          <div class="strength-meta">
+            <span>Strength: <strong id="strengthLabel">0%</strong></span>
+            <span>Length: <strong id="charCount">0</strong></span>
+          </div>
+
+          <div class="button-row">
+            <button id="submitBtn" class="btn btn-primary" type="button">
+              SUBMIT PASSWORD
+            </button>
+            <button id="clearBtn" class="btn btn-secondary" type="button">
+              CLEAR PASSWORD
+            </button>
+          </div>
+
+          <!-- Feedback message banner -->
+          <div id="feedbackBanner" class="feedback-banner neutral" role="status" aria-live="polite">
+            Enter a password that meets all requirements, then click Submit.
+          </div>
+        </section>
+
+        <!-- Right Column: Requirements Checklist -->
+        <section class="card requirements-card">
+          <div class="card-header">
+            <h2 class="card-title">SECURITY REQUIREMENTS</h2>
+            <span id="reqProgress" class="req-progress">0 / 4</span>
+          </div>
+
+          <ul id="requirementsList" class="requirements-list">
+            <li class="req-item" data-req="minLength">
+              <span class="req-indicator" aria-hidden="true"></span>
+              <span class="req-text">Minimum 6 characters</span>
+            </li>
+            <li class="req-item" data-req="uppercase">
+              <span class="req-indicator" aria-hidden="true"></span>
+              <span class="req-text">At least one uppercase letter (A-Z)</span>
+            </li>
+            <li class="req-item" data-req="lowercase">
+              <span class="req-indicator" aria-hidden="true"></span>
+              <span class="req-text">At least one lowercase letter (a-z)</span>
+            </li>
+            <li class="req-item" data-req="number">
+              <span class="req-indicator" aria-hidden="true"></span>
+              <span class="req-text">At least one number (0-9)</span>
+            </li>
+          </ul>
+
+          <div class="scoring-note">
+            <div class="scoring-row">
+              <span>Valid Password</span>
+              <span class="neon-blue">+100 PTS</span>
+            </div>
+            <div class="scoring-row">
+              <span>All Requirements Bonus</span>
+              <span class="neon-purple">+50 PTS</span>
+            </div>
+            <div class="scoring-row">
+              <span>Duplicate Password</span>
+              <span class="muted">0 PTS</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/main.js"></script>
+</body>
+</html>
