@@ -23,33 +23,45 @@ const PasswordValidator = {
         };
       }
       case "uppercase":
+        {
+        const count = Number(param) || 1;
         return {
           id: "uppercase",
-          label: "At least one uppercase letter (A-Z)",
-          shortLabel: "at least one uppercase letter (A-Z)",
-          test: (password) => /[A-Z]/.test(password),
+          label: `Include ${count} uppercase letter${count > 1 ? "s" : ""}`,
+          shortLabel: `include ${count} uppercase letter${count > 1 ? "s" : ""}`,
+          test: (password) => (password.match(/[A-Z]/g) || []).length >= count,
         };
+        }
       case "lowercase":
+        {
+        const count = Number(param) || 1;
         return {
           id: "lowercase",
-          label: "At least one lowercase letter (a-z)",
-          shortLabel: "at least one lowercase letter (a-z)",
-          test: (password) => /[a-z]/.test(password),
+          label: `Include ${count} lowercase letter${count > 1 ? "s" : ""}`,
+          shortLabel: `include ${count} lowercase letter${count > 1 ? "s" : ""}`,
+          test: (password) => (password.match(/[a-z]/g) || []).length >= count,
         };
+        }
       case "number":
+        {
+        const count = Number(param) || 1;
         return {
           id: "number",
-          label: "At least one number (0-9)",
-          shortLabel: "at least one number (0-9)",
-          test: (password) => /[0-9]/.test(password),
+          label: `Include ${count} number${count > 1 ? "s" : ""}`,
+          shortLabel: `include ${count} number${count > 1 ? "s" : ""}`,
+          test: (password) => (password.match(/[0-9]/g) || []).length >= count,
         };
+        }
       case "special":
+        {
+        const count = Number(param) || 1;
         return {
           id: "special",
-          label: "At least one special character (@, #, $, ...)",
-          shortLabel: "at least one special character",
-          test: (password) => /[^A-Za-z0-9]/.test(password),
+          label: `Include ${count} symbol${count > 1 ? "s" : ""} (! @ # $ % & *)`,
+          shortLabel: `include ${count} symbol${count > 1 ? "s" : ""}`,
+          test: (password) => (password.match(/[^A-Za-z0-9]/g) || []).length >= count,
         };
+        }
       default:
         return null;
     }
@@ -68,8 +80,8 @@ const PasswordValidator = {
       name: "CHALLENGE B",
       rules: [
         ["minLength", 8],
+        ["uppercase"],
         ["lowercase"],
-        ["special"],
       ],
     },
     {
@@ -77,7 +89,6 @@ const PasswordValidator = {
       rules: [
         ["minLength", 8],
         ["uppercase"],
-        ["lowercase"],
         ["number"],
         ["special"],
       ],
@@ -177,7 +188,7 @@ const GameStateManager = {
   COLLECT_POINTS: 10,
   CHALLENGE_BONUS: 50,
   LEVEL_BONUS: 100,
-  CHALLENGES_PER_LEVEL: 3,
+  LEVEL_COMPLETION_CHALLENGES: new Set([3, 7]),
 
   state: "initial", // "initial" | "playing" | "success" | "failure"
   score: 0,
@@ -268,9 +279,9 @@ const GameStateManager = {
       + this.award(this.BONUS_POINTS, `requirements:${this.challengeNumber}`, "requirements")
       + this.award(this.CHALLENGE_BONUS, `challenge:${this.challengeNumber}`, "challenge");
     const completedChallenge = this.challengeNumber;
-    const completedLevel = completedChallenge % this.CHALLENGES_PER_LEVEL === 0;
+    const completedLevel = this.LEVEL_COMPLETION_CHALLENGES.has(completedChallenge);
     const levelPoints = completedLevel
-      ? this.award(this.LEVEL_BONUS, `level:${completedChallenge / this.CHALLENGES_PER_LEVEL}`, "level")
+      ? this.award(this.LEVEL_BONUS, `level:${completedChallenge === 3 ? 1 : 2}`, "level")
       : 0;
     const totalAwarded = pointsAwarded + levelPoints;
     this.state = "success";
@@ -589,6 +600,7 @@ class CyberCanvasRenderer {
     this.ctx = canvas.getContext("2d");
     this.width = 0;
     this.height = 0;
+    this.hasSizedArena = false;
     this.time = 0;
     this.particles = [];
     this.burstParticles = [];
@@ -599,6 +611,10 @@ class CyberCanvasRenderer {
 
     this.player = new Player(0, 0);
     this.collectibles = [];
+    this.firewalls = [];
+    this.hazardsEnabled = false;
+    this.firewallHitAt = -Infinity;
+    this.onFirewallHit = null;
     this.lastTimestamp = null;
     this.keysPressed = new Set();
     this.onTokenCollect = null;
@@ -652,9 +668,7 @@ class CyberCanvasRenderer {
   }
 
   checkCollectibleCollisions() {
-    if (this.visualState !== "playing" && this.visualState !== "success" && this.visualState !== "failure") {
-      return;
-    }
+    if (this.visualState !== "playing") return;
 
     for (const token of this.collectibles) {
       if (token.collected) continue;
@@ -715,6 +729,20 @@ class CyberCanvasRenderer {
     window.addEventListener("blur", () => {
       this.keysPressed.clear();
     });
+
+    document.querySelectorAll("[data-move]").forEach((button) => {
+      const keyByDirection = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+      const key = keyByDirection[button.dataset.move];
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        this.keysPressed.add(key);
+        button.setPointerCapture(event.pointerId);
+      });
+      const release = () => this.keysPressed.delete(key);
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointercancel", release);
+      button.addEventListener("lostpointercapture", release);
+    });
   }
 
   getMovementInput() {
@@ -728,33 +756,37 @@ class CyberCanvasRenderer {
 
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
+    const bounds = this.canvas.parentElement.getBoundingClientRect();
+    this.width = Math.max(320, bounds.width);
+    this.height = Math.max(300, bounds.height);
     this.canvas.width = Math.floor(this.width * dpr);
     this.canvas.height = Math.floor(this.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Position player cleanly at the bottom-center of the arena
+    // Keep the player inside the arena after a resize.
     if (this.player) {
-      this.player.setPosition(this.width / 2, this.height - 68);
+      if (bounds.width > 0 && !this.hasSizedArena) {
+        this.player.setPosition(this.width * 0.5, this.height * 0.5);
+        this.hasSizedArena = true;
+      } else {
+        this.player.x = Math.min(this.width - 35, Math.max(35, this.player.x || this.width * 0.5));
+        this.player.y = Math.min(this.height - 35, Math.max(35, this.player.y || this.height * 0.5));
+      }
     }
     this.layoutCollectibles();
+    this.firewalls = [
+      { y: this.height * 0.16, width: 82, phase: 0.2, speed: 0.75 },
+      { y: this.height * 0.61, width: 72, phase: 2.4, speed: 0.55 },
+      { y: this.height * 0.83, width: 68, phase: 4.1, speed: 0.9 },
+    ];
   }
 
   initCollectibles() {
     const defs = [
-      { value: "A", category: "uppercase" },
-      { value: "B", category: "uppercase" },
-      { value: "C", category: "uppercase" },
-      { value: "a", category: "lowercase" },
-      { value: "b", category: "lowercase" },
-      { value: "c", category: "lowercase" },
-      { value: "1", category: "number" },
-      { value: "2", category: "number" },
-      { value: "3", category: "number" },
-      { value: "@", category: "special" },
-      { value: "#", category: "special" },
-      { value: "$", category: "special" },
+      ..."ABCDEFGHJKLMNPQRSTUVWXYZ".split("").map((value) => ({ value, category: "uppercase" })),
+      ..."abcdefghjkmnpqrstuvwxyz".split("").map((value) => ({ value, category: "lowercase" })),
+      ..."123456789".split("").map((value) => ({ value, category: "number" })),
+      ..."!@#$%&*?".split("").map((value) => ({ value, category: "special" })),
     ];
 
     this.collectibles = defs.map(
@@ -766,29 +798,20 @@ class CyberCanvasRenderer {
   layoutCollectibles() {
     if (!this.collectibles || this.collectibles.length === 0) return;
 
-    const minX = 56;
-    const maxX = Math.max(minX + 100, this.width - 56);
-    const minY = 120;
-    const maxY = Math.max(minY + 100, this.height - 96);
+    const minX = 34;
+    const maxX = Math.max(minX + 100, this.width - 34);
+    const minY = 34;
+    const maxY = Math.max(minY + 100, this.height - 34);
     const placed = [];
 
     for (const token of this.collectibles) {
       let x = minX;
       let y = minY;
       for (let attempt = 0; attempt < 40; attempt += 1) {
-        // Prefer side zones and outer band so tokens stay visible around the center panel
-        const side = attempt % 2 === 0 ? "left" : "right";
-        if (this.width > 980) {
-          x =
-            side === "left"
-              ? minX + Math.random() * Math.max(40, this.width * 0.16)
-              : maxX - Math.random() * Math.max(40, this.width * 0.16);
-        } else {
-          x = minX + Math.random() * (maxX - minX);
-        }
+        x = minX + Math.random() * (maxX - minX);
         y = minY + Math.random() * (maxY - minY);
 
-        const tooClose = placed.some((p) => Math.hypot(p.x - x, p.y - y) < 52);
+        const tooClose = placed.some((p) => Math.hypot(p.x - x, p.y - y) < 33);
         if (!tooClose) break;
       }
       placed.push({ x, y });
@@ -1015,8 +1038,9 @@ class CyberCanvasRenderer {
     this.pulseIntensity *= 0.94;
 
     this.drawBackgroundGrid();
-    this.drawSecurityCore();
     this.drawParticles();
+
+    if (this.hazardsEnabled) this.drawFirewalls();
 
     // Update and render collectible password tokens
     for (const token of this.collectibles) {
@@ -1025,14 +1049,43 @@ class CyberCanvasRenderer {
     }
 
     // Update and render player character with keyboard input & Canvas bounds
-    this.player.update(dt, this.getMovementInput(), {
-      width: this.width,
-      height: this.height,
-    });
+    if (this.visualState === "playing") {
+      this.player.update(dt, this.getMovementInput(), { width: this.width, height: this.height });
+      if (this.hazardsEnabled) this.checkFirewallCollisions();
+    }
     this.checkCollectibleCollisions();
     this.player.draw(this.ctx);
 
     this.rafId = window.requestAnimationFrame((ts) => this.renderFrame(ts));
+  }
+
+  drawFirewalls() {
+    const ctx = this.ctx;
+    this.firewalls.forEach((bar) => {
+      const x = (this.width - bar.width) * (0.5 + 0.42 * Math.sin(this.time * bar.speed + bar.phase));
+      bar.x = x;
+      ctx.save();
+      ctx.shadowColor = "#ff4f85";
+      ctx.shadowBlur = 17;
+      ctx.fillStyle = "#ff4f85";
+      ctx.fillRect(x, bar.y - 6, bar.width, 12);
+      ctx.fillStyle = "#ffc3d2";
+      ctx.fillRect(x + 5, bar.y - 2, bar.width - 10, 3);
+      ctx.restore();
+    });
+  }
+
+  checkFirewallCollisions() {
+    if (this.time - this.firewallHitAt < 1.2) return;
+    const hit = this.firewalls.some((bar) =>
+      this.player.x + this.player.radius > bar.x && this.player.x - this.player.radius < bar.x + bar.width
+      && Math.abs(this.player.y - bar.y) < this.player.radius + 7);
+    if (!hit) return;
+    this.firewallHitAt = this.time;
+    this.player.vx *= -0.6;
+    this.player.vy *= -0.6;
+    this.spawnBurstAt(this.player.x, this.player.y, "#ff5d93", 10);
+    if (typeof this.onFirewallHit === "function") this.onFirewallHit();
   }
 
   start() {
@@ -1051,10 +1104,12 @@ document.addEventListener("DOMContentLoaded", () => {
   // Screens (only one active at a time)
   const screens = {
     menu: document.getElementById("mainMenuScreen"),
+    levelIntro: document.getElementById("levelIntroScreen"),
     instructions: document.getElementById("instructionsScreen"),
     credits: document.getElementById("creditsScreen"),
     playing: document.getElementById("gameplayPanel"),
     complete: document.getElementById("completeScreen"),
+    levelComplete: document.getElementById("levelCompleteScreen"),
   };
 
   // Menu & Navigation buttons
@@ -1062,13 +1117,33 @@ document.addEventListener("DOMContentLoaded", () => {
   const howToPlayBtn = document.getElementById("howToPlayBtn");
   const creditsBtn = document.getElementById("creditsBtn");
   const instructionsPlayBtn = document.getElementById("instructionsPlayBtn");
+  const startLevelBtn = document.getElementById("startLevelBtn");
+  const introBackBtn = document.getElementById("introBackBtn");
   const instructionsBackBtn = document.getElementById("instructionsBackBtn");
   const creditsBackBtn = document.getElementById("creditsBackBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
   const completeBackBtn = document.getElementById("completeBackBtn");
+  const continueLevelBtn = document.getElementById("continueLevelBtn");
+  const levelCompleteMenuBtn = document.getElementById("levelCompleteMenuBtn");
   const menuNavBtn = document.getElementById("menuNavBtn");
   const resetBtn = document.getElementById("resetBtn");
+  const retryRoundBtn = document.getElementById("retryRoundBtn");
   const finalScoreValue = document.getElementById("finalScoreValue");
+  const roundValue = document.getElementById("roundValue");
+  const roundShort = document.getElementById("roundShort");
+  const timerValue = document.getElementById("timerValue");
+  const securityRating = document.getElementById("securityRating");
+  const levelHeading = document.getElementById("levelHeading");
+  const levelOneChip = document.getElementById("levelOneChip");
+  const levelTwoChip = document.getElementById("levelTwoChip");
+  const arenaModeText = document.getElementById("arenaModeText");
+  const blockerStatus = document.getElementById("blockerStatus");
+  const introLevelTag = document.getElementById("introLevelTag");
+  const introTitle = document.getElementById("introTitle");
+  const introObjective = document.getElementById("introObjective");
+  const introEditText = document.getElementById("introEditText");
+  const levelFinalScore = document.getElementById("levelFinalScore");
+  const levelChallengeCount = document.getElementById("levelChallengeCount");
 
   const passwordInput = document.getElementById("passwordInput");
   const toggleVisibilityBtn = document.getElementById("toggleVisibilityBtn");
@@ -1079,6 +1154,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const MAX_PASSWORD_LENGTH = 16;
   let constructedPassword = "";
   let lastMaxLengthNotice = 0;
+  const ROUND_SECONDS = 45;
+  let currentLevel = 1;
+  let currentRound = 1;
+  let secondsLeft = ROUND_SECONDS;
+  let roundTimer = null;
+  let roundFailed = false;
 
   const scorePanel = document.getElementById("scorePanel");
   const scoreValue = document.getElementById("scoreValue");
@@ -1130,6 +1211,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const inGameplay = screenName === "playing";
+    document.querySelector(".hud-header").classList.toggle("hidden", inGameplay);
     menuNavBtn.classList.toggle("hidden", !inGameplay);
     resetBtn.classList.toggle("hidden", !inGameplay);
 
@@ -1138,6 +1220,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     renderer.setState(inGameplay ? "playing" : "initial");
+    if (inGameplay) renderer.resize();
   }
 
   function animateScoreTo(target, delta = 0) {
@@ -1150,7 +1233,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const progress = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       displayedScore = Math.round(start + (target - start) * eased);
-      scoreValue.textContent = `${displayedScore}`;
+      scoreValue.textContent = `${displayedScore}`.padStart(4, "0");
       if (progress < 1) {
         scoreAnimId = window.requestAnimationFrame(step);
       } else {
@@ -1198,7 +1281,52 @@ document.addEventListener("DOMContentLoaded", () => {
       "state-failure"
     );
   };
+  renderer.onFirewallHit = () => {
+    secondsLeft = Math.max(0, secondsLeft - 5);
+    timerValue.textContent = `${secondsLeft}s`;
+    setFeedback("Firewall hit! 5 seconds deducted. Keep moving.", "warning", "HIT", "state-failure");
+    if (secondsLeft === 0) expireRound();
+  };
   renderer.start();
+
+  function updateRoundHud() {
+    const roundsInLevel = currentLevel === 1 ? 3 : 4;
+    const roundText = `${String(currentRound).padStart(2, "0")} / ${String(roundsInLevel).padStart(2, "0")}`;
+    roundValue.textContent = roundText;
+    roundShort.textContent = String(currentRound).padStart(2, "0");
+    levelHeading.textContent = `LEVEL ${String(currentLevel).padStart(2, "0")}`;
+    levelOneChip.classList.toggle("active", currentLevel === 1);
+    levelTwoChip.classList.toggle("active", currentLevel === 2);
+    arenaModeText.textContent = currentLevel === 1 ? "FREE EXPLORATION / NO BLOCKERS" : "DODGE MOVING FIREWALLS";
+    blockerStatus.textContent = currentLevel === 1 ? "OFF" : "ACTIVE";
+  }
+
+  function startRoundClock() {
+    window.clearInterval(roundTimer);
+    roundFailed = false;
+    retryRoundBtn.classList.add("hidden");
+    if (currentLevel === 1) {
+      timerValue.textContent = "—";
+      return;
+    }
+    secondsLeft = ROUND_SECONDS;
+    timerValue.textContent = `${secondsLeft}s`;
+    roundTimer = window.setInterval(() => {
+      if (currentScreen !== "playing" || roundFailed) return;
+      secondsLeft -= 1;
+      timerValue.textContent = `${secondsLeft}s`;
+      if (secondsLeft <= 0) expireRound();
+    }, 1000);
+  }
+
+  function expireRound() {
+    if (roundFailed) return;
+    roundFailed = true;
+    window.clearInterval(roundTimer);
+    renderer.setState("failure");
+    retryRoundBtn.classList.remove("hidden");
+    setFeedback("Time expired. Retry this round and keep your run score.", "error", "TIME UP", "state-failure");
+  }
 
   function updateChecklist(evaluation, highlightMissing = false) {
     for (const item of reqItems) {
@@ -1216,6 +1344,7 @@ document.addEventListener("DOMContentLoaded", () => {
     reqProgress.textContent = `${evaluation.passedCount} / ${evaluation.total}`;
     strengthFill.style.width = `${evaluation.strengthPercent}%`;
     strengthLabel.textContent = `${evaluation.strengthCategory} (${evaluation.strengthPercent}%)`;
+    securityRating.textContent = evaluation.passedCount === 0 ? "UNTESTED" : evaluation.strengthCategory.toUpperCase();
     const colorMap = {
       Weak: "#ff4d7d",
       Medium: "#ff9f43",
@@ -1242,13 +1371,17 @@ document.addEventListener("DOMContentLoaded", () => {
   function resetGameplayVariables() {
     GameStateManager.reset();
     displayedScore = 0;
-    scoreValue.textContent = "0";
+    scoreValue.textContent = "0000";
     verifiedCount.textContent = "0";
     constructedPassword = "";
     passwordInput.value = "";
     passwordInput.type = "password";
     toggleVisibilityBtn.textContent = "SHOW";
     renderer.respawnCollectibles();
+    currentLevel = 1;
+    currentRound = 1;
+    renderer.hazardsEnabled = false;
+    updateRoundHud();
     renderRequirements(GameStateManager.currentChallenge);
     updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
     setFeedback(
@@ -1261,13 +1394,35 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function handleStart() {
     resetGameplayVariables();
+    prepareLevelIntro(1);
+    showScreen("levelIntro");
+  }
+
+  function startCurrentLevel() {
     GameStateManager.startGame();
+    renderer.hazardsEnabled = currentLevel > 1;
     showScreen("playing");
-    passwordInput.focus();
+    updateRoundHud();
+    startRoundClock();
+    passwordInput.blur();
+  }
+
+  function prepareLevelIntro(level) {
+    currentLevel = level;
+    introLevelTag.textContent = level === 1 ? "LEVEL 01 / TRAINING" : "LEVEL 02 / FIREWALL RUN";
+    introTitle.textContent = level === 1 ? "Build your first strong password." : "Secure the firewall network.";
+    introObjective.textContent = level === 1
+      ? "Explore the training zone, collect character fragments, and complete three password challenges."
+      : "Complete four advanced password rounds while avoiding moving firewalls before each round timer expires.";
+    introEditText.textContent = level === 1
+      ? "Use Undo or Clear to correct your password, then choose Verify. This training level has no timer or blockers."
+      : "Use Undo or Clear to edit your password, then choose Verify. Firewall contact costs five seconds.";
+    startLevelBtn.textContent = level === 1 ? "BEGIN TRAINING" : "BEGIN FIREWALL RUN";
+    renderer.hazardsEnabled = level > 1;
   }
 
   function handleSubmit() {
-    if (currentScreen !== "playing") return;
+    if (currentScreen !== "playing" || roundFailed) return;
     const result = GameStateManager.submitPassword(passwordInput.value);
     const highlightMissing = result.status === "invalid" || result.status === "empty";
 
@@ -1279,15 +1434,37 @@ document.addEventListener("DOMContentLoaded", () => {
       renderer.setState("success");
       constructedPassword = "";
       passwordInput.value = "";
+      currentRound += 1;
+      const roundsInLevel = currentLevel === 1 ? 3 : 4;
+      if (currentRound > roundsInLevel) {
+        currentLevel += 1;
+        currentRound = 1;
+      }
+      if (currentLevel === 2 && roundsInLevel === 3) {
+        window.clearInterval(roundTimer);
+        levelFinalScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
+        levelChallengeCount.textContent = "3 / 3";
+        renderer.hazardsEnabled = false;
+        showScreen("levelComplete");
+        return;
+      }
+      if (currentLevel > 2) {
+        window.clearInterval(roundTimer);
+        showScreen("complete");
+        return;
+      }
+      updateRoundHud();
+      startRoundClock();
       renderRequirements(result.nextChallenge);
       updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
       renderer.respawnCollectibles();
+      renderer.setState("playing");
     } else if (result.status === "duplicate") {
       setFeedback(result.message, "warning", "DUPLICATE", "state-failure");
-      renderer.setState("failure");
+      renderer.setState("playing");
     } else {
       setFeedback(result.message, "error", "REJECTED", "state-failure");
-      renderer.setState("failure");
+      renderer.setState("playing");
     }
   }
 
@@ -1321,7 +1498,23 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function handleBackToMenu() {
+    window.clearInterval(roundTimer);
     showScreen("menu");
+  }
+
+  function continueToLevelTwo() {
+    prepareLevelIntro(2);
+    showScreen("levelIntro");
+  }
+
+  function retryRound() {
+    constructedPassword = "";
+    passwordInput.value = "";
+    renderer.respawnCollectibles();
+    updateChecklist(PasswordValidator.evaluate("", getActiveRules()), false);
+    setFeedback("Round restarted. Collect the fragments and watch the moving barriers.", "neutral", "READY", "state-playing");
+    renderer.setState("playing");
+    startRoundClock();
   }
 
   // Navigation event listeners
@@ -1329,6 +1522,11 @@ document.addEventListener("DOMContentLoaded", () => {
   instructionsPlayBtn.addEventListener("click", handleStart);
   playAgainBtn.addEventListener("click", handleStart);
   resetBtn.addEventListener("click", handleStart);
+  startLevelBtn.addEventListener("click", startCurrentLevel);
+  continueLevelBtn.addEventListener("click", continueToLevelTwo);
+  introBackBtn.addEventListener("click", handleBackToMenu);
+  levelCompleteMenuBtn.addEventListener("click", handleBackToMenu);
+  retryRoundBtn.addEventListener("click", retryRound);
 
   howToPlayBtn.addEventListener("click", () => showScreen("instructions"));
   creditsBtn.addEventListener("click", () => showScreen("credits"));
