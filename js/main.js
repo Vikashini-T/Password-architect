@@ -315,6 +315,26 @@ class CyberCanvasRenderer {
 
   drawParticles() {
     const ctx = this.ctx;
+    // Draw subtle cyber-network connections between nearby floating particles
+    ctx.lineWidth = 0.7;
+    for (let i = 0; i < this.particles.length; i += 1) {
+      const a = this.particles[i];
+      for (let j = i + 1; j < this.particles.length; j += 1) {
+        const b = this.particles[j];
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 130) {
+          const alpha = (1 - dist / 130) * 0.14;
+          ctx.strokeStyle = `rgba(0, 229, 255, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+    }
+
     for (const p of this.particles) {
       p.x += p.vx;
       p.y += p.vy;
@@ -327,8 +347,8 @@ class CyberCanvasRenderer {
 
       ctx.fillStyle =
         p.hue === "blue"
-          ? "rgba(0, 229, 255, 0.42)"
-          : "rgba(180, 76, 255, 0.42)";
+          ? "rgba(0, 229, 255, 0.55)"
+          : "rgba(180, 76, 255, 0.55)";
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -390,7 +410,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const submitBtn = document.getElementById("submitBtn");
   const clearBtn = document.getElementById("clearBtn");
 
+  const scorePanel = document.getElementById("scorePanel");
   const scoreValue = document.getElementById("scoreValue");
+  const scorePopup = document.getElementById("scorePopup");
   const verifiedCount = document.getElementById("verifiedCount");
   const stateBadge = document.getElementById("stateBadge");
   const strengthFill = document.getElementById("strengthFill");
@@ -399,6 +421,39 @@ document.addEventListener("DOMContentLoaded", () => {
   const reqProgress = document.getElementById("reqProgress");
   const feedbackBanner = document.getElementById("feedbackBanner");
   const reqItems = Array.from(document.querySelectorAll(".req-item"));
+
+  let displayedScore = 0;
+  let scoreAnimId = null;
+
+  function animateScoreTo(target, delta = 0) {
+    if (scoreAnimId) window.cancelAnimationFrame(scoreAnimId);
+    const start = displayedScore;
+    const duration = 450;
+    const startTime = performance.now();
+
+    function step(now) {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      displayedScore = Math.round(start + (target - start) * eased);
+      scoreValue.textContent = `${displayedScore}`;
+      if (progress < 1) {
+        scoreAnimId = window.requestAnimationFrame(step);
+      } else {
+        scoreAnimId = null;
+      }
+    }
+
+    scoreAnimId = window.requestAnimationFrame(step);
+
+    if (delta > 0 && scorePanel && scorePopup) {
+      scorePanel.classList.remove("score-bump");
+      scorePopup.classList.remove("active");
+      void scorePanel.offsetWidth;
+      scorePopup.textContent = `+${delta}`;
+      scorePanel.classList.add("score-bump");
+      scorePopup.classList.add("active");
+    }
+  }
 
   const renderer = new CyberCanvasRenderer(canvas);
   renderer.start();
@@ -423,8 +478,8 @@ document.addEventListener("DOMContentLoaded", () => {
     renderer.setStrength(evaluation.strengthPercent / 100);
   }
 
-  function updateHud() {
-    scoreValue.textContent = `${GameStateManager.score}`;
+  function updateHud(pointsAwarded = 0) {
+    animateScoreTo(GameStateManager.score, pointsAwarded);
     verifiedCount.textContent = `${GameStateManager.submittedPasswords.size}`;
   }
 
@@ -448,7 +503,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const highlightMissing = result.status === "invalid" || result.status === "empty";
 
     updateChecklist(result.evaluation, highlightMissing);
-    updateHud();
+    updateHud(result.pointsAwarded);
 
     if (result.status === "success") {
       setFeedback(result.message, "success", "VERIFIED", "state-success");
