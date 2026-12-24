@@ -1008,3 +1008,6 @@ body.level-two-mode .run-stats { grid-template-columns:repeat(5,minmax(0,1fr)); 
 .timer-stat.low-time .timer-track i { background:linear-gradient(90deg,#ff9b5c,#ff3e6b); box-shadow:0 0 12px rgba(255,62,104,.55); }
 .timer-warning { display:inline-flex; justify-content:center; align-items:center; width:15px; height:15px; border:1px solid #ff617d; border-radius:50%; color:#ff617d; font:800 .65rem var(--font-mono); box-shadow:0 0 8px rgba(255,64,102,.5); }
 @keyframes timerPulse { from { opacity:.72; } to { opacity:1; } }
+.run-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
+body.level-two-mode .run-stats { grid-template-columns:repeat(6,minmax(0,1fr)); }
+@media(max-width:640px) { .run-stats, body.level-two-mode .run-stats { grid-template-columns:repeat(3,minmax(0,1fr)); } }

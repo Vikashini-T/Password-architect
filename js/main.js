@@ -10,6 +10,36 @@
 // -------------------------------------------------------------------------
 // 1. Dynamic Password Validation & Rule Generation (Separate from Rendering)
 // -------------------------------------------------------------------------
+const DifficultyManager = {
+  levelTwoSequence: ["easy", "medium", "hard"],
+  stages: {
+    easy: {
+      id: "easy", label: "EASY", obstacleCount: 2, timerSeconds: 60,
+      placement: "edge-lanes",
+      speeds: { horizontal: 78, vertical: 62, secondary: 0, orbit: 0 },
+      rules: [["minLength", 8], ["uppercase"], ["lowercase"], ["number"], ["special"]],
+    },
+    medium: {
+      id: "medium", label: "MEDIUM", obstacleCount: 3, timerSeconds: 60,
+      placement: "barrier-lanes",
+      speeds: { horizontal: 124, vertical: 96, secondary: 92, orbit: 0 },
+      rules: [["minLength", 10], ["uppercase", 2], ["lowercase"], ["number", 2], ["special"]],
+    },
+    hard: {
+      id: "hard", label: "HARD", obstacleCount: 4, timerSeconds: 60,
+      placement: "hazard-lanes",
+      speeds: { horizontal: 174, vertical: 138, secondary: 132, orbit: 1.45 },
+      rules: [["minLength", 12], ["uppercase", 2], ["lowercase", 2], ["number", 2], ["special", 2]],
+    },
+  },
+
+  forProgress(level, challengeNumber) {
+    if (level !== 2) return this.stages.easy;
+    const index = Math.max(0, Math.min(this.levelTwoSequence.length - 1, challengeNumber - 1));
+    return this.stages[this.levelTwoSequence[index]];
+  },
+};
+
 const PasswordValidator = {
   createRule(type, param = null) {
     switch (type) {
@@ -95,21 +125,6 @@ const PasswordValidator = {
     },
   ],
 
-  advancedPresets: [
-    {
-      name: "FIREWALL CHALLENGE 1",
-      rules: [["minLength", 8], ["uppercase"], ["lowercase"], ["number"], ["special"]],
-    },
-    {
-      name: "FIREWALL CHALLENGE 2",
-      rules: [["minLength", 10], ["uppercase", 2], ["lowercase"], ["number", 2], ["special"]],
-    },
-    {
-      name: "FIREWALL CHALLENGE 3",
-      rules: [["minLength", 12], ["uppercase", 2], ["lowercase", 2], ["number", 2], ["special", 2]],
-    },
-  ],
-
   generateRequirements(challengeNumber = 1) {
     if (challengeNumber <= this.presets.length) {
       const preset = this.presets[challengeNumber - 1];
@@ -120,11 +135,12 @@ const PasswordValidator = {
     }
 
     const advancedIndex = challengeNumber - this.presets.length - 1;
-    if (advancedIndex >= 0 && advancedIndex < this.advancedPresets.length) {
-      const preset = this.advancedPresets[advancedIndex];
+    if (advancedIndex >= 0 && advancedIndex < DifficultyManager.levelTwoSequence.length) {
+      const stage = DifficultyManager.stages[DifficultyManager.levelTwoSequence[advancedIndex]];
       return {
-        name: preset.name,
-        rules: preset.rules.map(([type, param]) => this.createRule(type, param)),
+        name: `FIREWALL CHALLENGE ${advancedIndex + 1}`,
+        difficulty: stage.id,
+        rules: stage.rules.map(([type, param]) => this.createRule(type, param)),
       };
     }
 
@@ -342,6 +358,7 @@ const GameStateManager = {
     if (!repeatedPassword) this.submittedPasswords.add(password);
     const completedChallenge = this.challengeNumber;
     const config = this.LEVEL_CONFIG[this.currentLevel];
+    const previousDifficulty = DifficultyManager.forProgress(this.currentLevel, this.currentRound);
     this.completedChallenges.add(completedChallenge);
     const levelCompleted = Boolean(config
       && completedChallenge === config.firstChallenge + config.challengeCount - 1
@@ -362,6 +379,8 @@ const GameStateManager = {
     } else {
       nextChallenge = this.advanceChallenge();
     }
+    const nextDifficulty = DifficultyManager.forProgress(this.currentLevel, levelCompleted ? this.currentRound - 1 : this.currentRound);
+    const difficultyChanged = !levelCompleted && nextDifficulty.id !== previousDifficulty.id;
 
     return {
       status: "success",
@@ -370,6 +389,8 @@ const GameStateManager = {
       completedChallenge,
       completedChallengeCount: this.getCompletedChallengeCount(this.currentLevel),
       levelNumber: this.currentLevel,
+      difficultyChanged,
+      nextDifficulty,
       evaluation,
       nextChallenge,
       message: levelCompleted
@@ -704,6 +725,7 @@ class CyberCanvasRenderer {
     this.obstacles = [];
     this.hazardsEnabled = false;
     this.advancedMode = false;
+    this.currentDifficulty = DifficultyManager.stages.easy;
     this.onObstacleHit = null;
     this.onFrame = null;
     this.level = 1;
@@ -867,37 +889,39 @@ class CyberCanvasRenderer {
   setLevelPhase(level, phase) {
     this.level = level;
     this.challengePhase = phase;
+    this.currentDifficulty = DifficultyManager.forProgress(level, phase);
     this.advancedMode = level === 2;
-    this.hazardsEnabled = level === 2 && phase >= 2;
+    this.hazardsEnabled = level === 2 && this.currentDifficulty.obstacleCount > 0;
     this.obstacles = [];
     if (!this.hazardsEnabled) return;
 
-    const latePhase = phase >= 3;
-    const horizontalSpeed = latePhase ? 168 : 92;
-    const verticalSpeed = latePhase ? 128 : 72;
+    const obstacleCount = this.currentDifficulty.obstacleCount;
+    const speeds = this.currentDifficulty.speeds;
     const firstBeamWidth = Math.min(144, this.width * 0.2);
     const verticalHeight = Math.min(126, this.height * 0.23);
     this.obstacles.push(new CyberObstacle({
       type: "horizontal", x: this.width * 0.24, y: this.height * 0.3,
       minX: 55 + firstBeamWidth * 0.5, maxX: this.width - 55 - firstBeamWidth * 0.5, width: firstBeamWidth, height: 12,
-      speed: horizontalSpeed, color: "#ff4f91", phase: 0,
+      speed: speeds.horizontal, color: "#ff4f91", phase: 0,
     }));
     this.obstacles.push(new CyberObstacle({
       type: "vertical", x: this.width * 0.68, y: this.height * 0.4,
       minY: 55 + verticalHeight * 0.5, maxY: this.height - 55 - verticalHeight * 0.5, width: 13, height: verticalHeight,
-      speed: verticalSpeed, color: "#6684ff", phase: 1,
+      speed: speeds.vertical, color: "#6684ff", phase: 1,
     }));
-    if (latePhase) {
+    if (obstacleCount >= 3) {
       this.obstacles.push(new CyberObstacle({
         type: "horizontal", x: this.width * 0.74, y: this.height * 0.73,
         minX: 55 + Math.min(112, this.width * 0.16) * 0.5,
         maxX: this.width - 55 - Math.min(112, this.width * 0.16) * 0.5,
         width: Math.min(112, this.width * 0.16), height: 10,
-        speed: 124, color: "#35e6d2", phase: 1,
+        speed: speeds.secondary, color: "#35e6d2", phase: 1,
       }));
+    }
+    if (obstacleCount >= 4) {
       this.obstacles.push(new CyberObstacle({
         type: "oscillating", x: this.width * 0.48, y: this.height * 0.53,
-        width: 38, height: 38, speed: 1.35, rangeX: this.width * 0.18, rangeY: this.height * 0.13,
+        width: 38, height: 38, speed: speeds.orbit, rangeX: this.width * 0.18, rangeY: this.height * 0.13,
         color: "#bd70ff", phase: 0.5,
       }));
     }
@@ -933,10 +957,12 @@ class CyberCanvasRenderer {
         if (this.advancedMode && token.category === "special") {
           const nearLeft = Math.random() < 0.5;
           x = nearLeft ? minX + Math.random() * 90 : maxX - Math.random() * 90;
-          const obstacleLane = this.obstacles[Math.floor(Math.random() * this.obstacles.length)];
-          y = obstacleLane
-            ? Math.max(minY, Math.min(maxY, obstacleLane.y + (Math.random() < 0.5 ? -1 : 1) * 42))
-            : minY + Math.random() * (maxY - minY);
+          const placement = this.currentDifficulty.placement;
+          const obstacleLane = this.obstacles.find((obstacle) => obstacle.type === "horizontal");
+          const laneOffset = placement === "hazard-lanes" ? 36 : 58;
+          y = placement === "edge-lanes" || !obstacleLane
+            ? minY + Math.random() * (maxY - minY)
+            : Math.max(minY, Math.min(maxY, obstacleLane.y + (Math.random() < 0.5 ? -1 : 1) * laneOffset));
         } else {
           x = minX + Math.random() * (maxX - minX);
           y = minY + Math.random() * (maxY - minY);
@@ -1266,6 +1292,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const timerWarning = document.getElementById("timerWarning");
   const timerTrack = document.getElementById("timerTrack");
   const timerProgress = document.getElementById("timerProgress");
+  const difficultyValue = document.getElementById("difficultyValue");
   const securityRating = document.getElementById("securityRating");
   const levelHeading = document.getElementById("levelHeading");
   const levelOneChip = document.getElementById("levelOneChip");
@@ -1298,7 +1325,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const MAX_PASSWORD_LENGTH = 16;
   let constructedPassword = "";
   let lastMaxLengthNotice = 0;
-  const CHALLENGE_SECONDS = 60;
+  let timerDurationMs = DifficultyManager.stages.easy.timerSeconds * 1000;
   let timerEndsAt = 0;
   let timerActive = false;
   let timerPausedAt = null;
@@ -1453,6 +1480,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const currentLevel = GameStateManager.currentLevel;
     const currentRound = GameStateManager.currentRound;
     const roundsInLevel = GameStateManager.LEVEL_CONFIG[currentLevel]?.challengeCount || 1;
+    const difficulty = DifficultyManager.forProgress(currentLevel, currentRound);
     const roundText = `${String(currentRound).padStart(2, "0")} / ${String(roundsInLevel).padStart(2, "0")}`;
     roundValue.textContent = roundText;
     roundShort.textContent = String(currentRound).padStart(2, "0");
@@ -1460,12 +1488,17 @@ document.addEventListener("DOMContentLoaded", () => {
     levelOneChip.classList.toggle("active", currentLevel === 1);
     levelTwoChip.classList.toggle("active", currentLevel === 2);
     renderer.setLevelPhase(currentLevel, currentRound);
+    difficultyValue.textContent = difficulty.label;
+    difficultyValue.style.color = {
+      easy: "#49e4d8",
+      medium: "#ffba62",
+      hard: "#ff6488",
+    }[difficulty.id];
     document.body.classList.toggle("level-two-mode", currentLevel === 2);
     arenaModeText.textContent = currentLevel === 1
       ? "FREE EXPLORATION / NO BLOCKERS"
-      : currentRound === 1 ? "ADVANCED CONSTRUCTION / SAFE ZONE"
-        : currentRound === 2 ? "MOVING FIREWALLS / 60S CLOCK" : "FIREWALL RUN / 60S CLOCK";
-    blockerStatus.textContent = currentLevel === 1 || currentRound === 1 ? "OFF" : "ACTIVE";
+      : `${difficulty.label} SECURITY / ${difficulty.obstacleCount} BLOCKERS / ${difficulty.timerSeconds}S`;
+    blockerStatus.textContent = `${currentLevel === 1 ? 0 : difficulty.obstacleCount} ACTIVE`;
     lifeStat.classList.toggle("hidden", currentLevel !== 2);
     timerStat.classList.toggle("untimed", currentLevel === 1);
     timerTrack.classList.toggle("hidden", currentLevel === 1);
@@ -1510,7 +1543,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     timerActive = true;
     timerTrack.classList.remove("hidden");
-    timerEndsAt = performance.now() + CHALLENGE_SECONDS * 1000;
+    timerDurationMs = DifficultyManager.forProgress(GameStateManager.currentLevel, GameStateManager.currentRound).timerSeconds * 1000;
+    timerEndsAt = performance.now() + timerDurationMs;
     updateChallengeTimer(performance.now());
   }
 
@@ -1529,7 +1563,7 @@ document.addEventListener("DOMContentLoaded", () => {
       timerValue.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
       lastTimerSecond = totalSeconds;
     }
-    timerProgress.style.width = `${(remainingMs / (CHALLENGE_SECONDS * 1000)) * 100}%`;
+    timerProgress.style.width = `${(remainingMs / timerDurationMs) * 100}%`;
     const isLow = remainingMs > 0 && remainingMs <= 15000;
     timerStat.classList.toggle("low-time", isLow);
     timerWarning.classList.toggle("hidden", !isLow);
@@ -1618,13 +1652,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function prepareLevelIntro(level) {
-    const levelChallenges = level === 1 ? [PasswordValidator.presets[0]] : PasswordValidator.advancedPresets;
+    const levelChallenges = level === 1
+      ? [PasswordValidator.generateRequirements(1)]
+      : [4, 5, 6].map((challengeNumber) => PasswordValidator.generateRequirements(challengeNumber));
     introDifficulty.classList.toggle("hidden", level === 1);
     introLevelTag.textContent = level === 1 ? "LEVEL 01 / TRAINING" : "LEVEL 02 / FIREWALL RUN";
     introTitle.textContent = level === 1 ? "Build your first strong password." : "Secure the firewall network.";
     introObjective.textContent = level === 1
       ? "Explore the training zone, collect character fragments, and complete three password challenges."
-      : "Complete three advanced password challenges with three lives. Each challenge has a 60-second timer; moving blockers appear from Challenge 2 onward.";
+      : "Complete three advanced password challenges with three lives. Each challenge has 60 seconds; blocker count and speed rise from Easy to Hard.";
     introEditText.textContent = level === 1
       ? "Use Undo or Clear to correct your password, then choose Verify. This training level has no timer or blockers."
       : "Use Undo or Clear to edit your password, then choose Verify. Firewall contact costs five seconds.";
@@ -1633,14 +1669,16 @@ document.addEventListener("DOMContentLoaded", () => {
     introRulesHeading.textContent = level === 1 ? "CHALLENGE 1 REQUIREMENTS" : "LEVEL 2 / CHALLENGE REQUIREMENTS";
     introRulesCount.textContent = `${levelChallenges.length} ${levelChallenges.length === 1 ? "CHALLENGE" : "CHALLENGES"}`;
     introRequirements.replaceChildren();
-    levelChallenges.forEach((challenge) => {
+    levelChallenges.forEach((challenge, challengeIndex) => {
       const card = document.createElement("article");
       card.className = "intro-rule-card";
       const title = document.createElement("h4");
-      title.textContent = challenge.name;
+      const challengeStage = level === 2
+        ? DifficultyManager.stages[DifficultyManager.levelTwoSequence[challengeIndex]]
+        : null;
+      title.textContent = challengeStage ? `${challenge.name} / ${challengeStage.label}` : challenge.name;
       const list = document.createElement("ul");
-      challenge.rules.forEach(([type, param]) => {
-        const rule = PasswordValidator.createRule(type, param);
+      challenge.rules.forEach((rule) => {
         const item = document.createElement("li");
         item.textContent = rule.label;
         list.appendChild(item);
@@ -1660,7 +1698,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (result.status === "success") {
       stopChallengeTimer();
-      setFeedback(result.message, "success", "ACCEPTED", "state-success");
+      const difficultyNotice = result.difficultyChanged
+        ? `SECURITY LEVEL INCREASED. SYSTEM DIFFICULTY: ${result.nextDifficulty.label}. `
+        : "";
+      setFeedback(`${difficultyNotice}${result.message}`, "success", result.difficultyChanged ? "LEVEL UP" : "ACCEPTED", "state-success");
       renderer.setState("success");
       constructedPassword = "";
       passwordInput.value = "";
