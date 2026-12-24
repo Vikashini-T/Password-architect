@@ -1011,3 +1011,50 @@ body.level-two-mode .run-stats { grid-template-columns:repeat(5,minmax(0,1fr)); 
 .run-stats { grid-template-columns:repeat(5,minmax(0,1fr)); }
 body.level-two-mode .run-stats { grid-template-columns:repeat(6,minmax(0,1fr)); }
 @media(max-width:640px) { .run-stats, body.level-two-mode .run-stats { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
+/* Consolidated gameplay HUD */
+.hud-header { display:flex !important; align-items:center; gap:20px; padding:12px 18px; background:rgba(8,15,29,.96); border-color:rgba(58,113,157,.42); border-radius:12px; box-shadow:0 8px 28px rgba(0,0,0,.24),0 0 22px rgba(0,210,255,.08); }
+.hud-header .brand { flex:0 0 auto; }
+.hud-header .game-title { color:#dceaff; font-size:clamp(.85rem,1.3vw,1.1rem); letter-spacing:.12em; white-space:nowrap; }
+.hud-header .brand-badge { display:inline-block; }
+.hud-stats { display:flex; justify-content:flex-end; align-items:stretch; gap:8px; flex:1; min-width:0; }
+.hud-header .stat-pill { position:relative; min-width:88px; padding:8px 12px; display:grid; align-content:center; gap:5px; border:1px solid rgba(64,118,158,.32); border-radius:8px; background:rgba(17,30,48,.88); transition:border-color .2s ease,box-shadow .2s ease; }
+.hud-header .stat-label { color:#829bb5; font:.57rem var(--font-mono); letter-spacing:.11em; }
+.hud-header .stat-value { color:#5ce5df; font:1rem var(--font-mono); font-weight:600; white-space:nowrap; }
+.hud-header .timer-stat { min-width:122px; }
+.hud-header .timer-track { height:3px; }
+.hud-header .life-stat { min-width:82px; }
+.hud-header .life-stat .stat-value { color:#ff719c !important; font:.95rem var(--font-mono) !important; letter-spacing:0; }
+.run-stats { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; }
+.run-stats > div { min-width:0; }
+.challenge-progress-panel { display:grid; align-content:center; gap:9px; padding:13px 18px; border-left:1px solid #20364a; }
+.challenge-progress-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.challenge-progress-heading span { color:#91a8c2; font:.62rem var(--font-mono); letter-spacing:.1em; }
+.challenge-progress-heading strong { color:#a4b8d0; font:.7rem var(--font-mono); white-space:nowrap; }
+.challenge-progress-track { height:7px; overflow:hidden; border:1px solid #28415b; border-radius:99px; background:#091522; }
+.challenge-progress-track i { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,#4bdbd7,#a74eff); box-shadow:0 0 12px rgba(75,219,215,.55); transition:width .35s ease; }
+.password-meta-row { display:flex; justify-content:space-between; gap:8px; margin-top:9px; color:#7f9ab4; font:.55rem var(--font-mono); letter-spacing:.04em; }
+.password-meta-row b { margin-left:4px; color:#65e5df; font-size:.65rem; }
+.rules-card .req-indicator::after { content:"\25CB"; color:#ffad68; font-size:15px; }
+.rules-card .req-item.satisfied .req-indicator::after { content:"\2713"; color:#a9f574; font-size:14px; font-weight:800; }
+.rules-card .req-item.missing .req-indicator::after { content:"!"; color:#ff718e; font-size:14px; font-weight:800; }
+@media(max-width:980px) {
+  .hud-header { align-items:flex-start; flex-direction:column; gap:10px; }
+  .hud-stats { justify-content:flex-start; width:100%; }
+  .hud-header .stat-pill { flex:1; min-width:0; }
+  .run-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .challenge-progress-panel { grid-column:1 / -1; border-left:0; border-top:1px solid #20364a; }
+}
+@media(max-width:640px) {
+  .hud-header { padding:10px; }
+  .hud-header .brand-badge { display:none; }
+  .hud-header .game-title { font-size:.75rem; }
+  .hud-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .hud-header .stat-pill { padding:7px; }
+  .hud-header .stat-label { font-size:.48rem; }
+  .hud-header .stat-value { font-size:.78rem; }
+  .run-stats { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .run-stats > div { padding:11px 9px; }
+  .challenge-progress-heading span { font-size:.55rem; }
+  .password-meta-row { flex-direction:column; }
+}

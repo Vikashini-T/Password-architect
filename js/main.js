@@ -249,6 +249,7 @@ const GameStateManager = {
   submittedPasswords: new Set(),
   awardedObjectives: new Set(),
   completedChallenges: new Set(),
+  levelRunChallenges: new Set(),
   completedLevels: new Set(),
 
   award(points, objectiveId, kind = "other") {
@@ -291,6 +292,7 @@ const GameStateManager = {
     this.lives = this.MAX_LIVES;
     this.replayingLevel = replay;
     this.challengeNumber = config.firstChallenge;
+    this.levelRunChallenges.clear();
     this.currentChallenge = PasswordValidator.generateRequirements(this.challengeNumber);
     this.state = "initial";
     return true;
@@ -304,6 +306,10 @@ const GameStateManager = {
       if (this.completedChallenges.has(challenge)) completed += 1;
     }
     return completed;
+  },
+
+  getLevelRunChallengeCount() {
+    return this.levelRunChallenges.size;
   },
 
   loseLife() {
@@ -360,9 +366,10 @@ const GameStateManager = {
     const config = this.LEVEL_CONFIG[this.currentLevel];
     const previousDifficulty = DifficultyManager.forProgress(this.currentLevel, this.currentRound);
     this.completedChallenges.add(completedChallenge);
+    this.levelRunChallenges.add(completedChallenge);
     const levelCompleted = Boolean(config
       && completedChallenge === config.firstChallenge + config.challengeCount - 1
-      && this.getCompletedChallengeCount(this.currentLevel) >= config.challengeCount);
+      && this.getLevelRunChallengeCount() >= config.challengeCount);
     const pointsAwarded = (repeatedPassword ? 0 : this.award(this.BASE_POINTS, `password:${password}`, "submission"))
       + this.award(this.BONUS_POINTS, `requirements:${this.challengeNumber}`, "requirements")
       + this.award(this.CHALLENGE_BONUS, `challenge:${this.challengeNumber}`, "challenge");
@@ -414,6 +421,7 @@ const GameStateManager = {
     this.submittedPasswords.clear();
     this.awardedObjectives.clear();
     this.completedChallenges.clear();
+    this.levelRunChallenges.clear();
     this.completedLevels.clear();
     this.initChallenge();
   },
@@ -1324,6 +1332,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const MAX_PASSWORD_LENGTH = 16;
   let constructedPassword = "";
+  let collectedCharacterCount = 0;
   let lastMaxLengthNotice = 0;
   let timerDurationMs = DifficultyManager.stages.easy.timerSeconds * 1000;
   let timerEndsAt = 0;
@@ -1333,6 +1342,12 @@ document.addEventListener("DOMContentLoaded", () => {
   let roundFailed = false;
 
   const scorePanel = document.getElementById("scorePanel");
+  const levelHudValue = document.getElementById("levelHudValue");
+  const passwordLength = document.getElementById("passwordLength");
+  const collectedCount = document.getElementById("collectedCount");
+  const challengeProgressText = document.getElementById("challengeProgressText");
+  const challengeProgressTrack = document.getElementById("challengeProgressTrack");
+  const challengeProgressFill = document.getElementById("challengeProgressFill");
   const scoreValue = document.getElementById("scoreValue");
   const scorePopup = document.getElementById("scorePopup");
   const verifiedCount = document.getElementById("verifiedCount");
@@ -1383,7 +1398,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const inGameplay = screenName === "playing";
-    document.querySelector(".hud-header").classList.toggle("hidden", inGameplay);
+    document.querySelector(".hud-header").classList.remove("hidden");
     menuNavBtn.classList.toggle("hidden", !inGameplay);
     resetBtn.classList.toggle("hidden", !inGameplay);
     pauseBtn.classList.toggle("hidden", !inGameplay);
@@ -1432,6 +1447,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (constructedPassword.length >= MAX_PASSWORD_LENGTH) return;
     const collectionPoints = GameStateManager.collectCharacter(token.value, constructedPassword);
     constructedPassword += token.value;
+    collectedCharacterCount += 1;
     passwordInput.value = constructedPassword;
     if (collectionPoints) updateHud(collectionPoints);
     const evaluation = PasswordValidator.evaluate(constructedPassword, getActiveRules());
@@ -1485,6 +1501,7 @@ document.addEventListener("DOMContentLoaded", () => {
     roundValue.textContent = roundText;
     roundShort.textContent = String(currentRound).padStart(2, "0");
     levelHeading.textContent = `LEVEL ${String(currentLevel).padStart(2, "0")}`;
+    levelHudValue.textContent = String(currentLevel).padStart(2, "0");
     levelOneChip.classList.toggle("active", currentLevel === 1);
     levelTwoChip.classList.toggle("active", currentLevel === 2);
     renderer.setLevelPhase(currentLevel, currentRound);
@@ -1499,7 +1516,7 @@ document.addEventListener("DOMContentLoaded", () => {
       ? "FREE EXPLORATION / NO BLOCKERS"
       : `${difficulty.label} SECURITY / ${difficulty.obstacleCount} BLOCKERS / ${difficulty.timerSeconds}S`;
     blockerStatus.textContent = `${currentLevel === 1 ? 0 : difficulty.obstacleCount} ACTIVE`;
-    lifeStat.classList.toggle("hidden", currentLevel !== 2);
+    lifeStat.classList.remove("hidden");
     timerStat.classList.toggle("untimed", currentLevel === 1);
     timerTrack.classList.toggle("hidden", currentLevel === 1);
     timerLabel.firstChild.textContent = currentLevel === 1 ? "TIME STATUS " : "TIME LEFT ";
@@ -1515,8 +1532,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderLives() {
     const remaining = Math.max(0, GameStateManager.lives);
-    livesValue.textContent = `${"♥ ".repeat(remaining)}${"♡ ".repeat(GameStateManager.MAX_LIVES - remaining)}`.trim();
-    livesValue.classList.toggle("critical", remaining === 1);
+    livesValue.textContent = GameStateManager.currentLevel === 1 ? "UNLIMITED" : `${remaining} / ${GameStateManager.MAX_LIVES}`;
+    livesValue.classList.toggle("critical", GameStateManager.currentLevel === 2 && remaining === 1);
   }
 
   function triggerGameOver() {
@@ -1525,7 +1542,7 @@ document.addEventListener("DOMContentLoaded", () => {
     stopChallengeTimer();
     gameOverScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
     const challengeCount = GameStateManager.LEVEL_CONFIG[GameStateManager.currentLevel].challengeCount;
-    gameOverChallenges.textContent = `${GameStateManager.getCompletedChallengeCount()} / ${challengeCount}`;
+    gameOverChallenges.textContent = `${GameStateManager.getLevelRunChallengeCount()} / ${challengeCount}`;
     showScreen("gameOver");
   }
 
@@ -1604,12 +1621,21 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     strengthLabel.style.color = colorMap[evaluation.strengthCategory] || "#eef4ff";
     charCount.textContent = `${constructedPassword.length} / ${MAX_PASSWORD_LENGTH}`;
+    passwordLength.textContent = `${constructedPassword.length} / ${MAX_PASSWORD_LENGTH}`;
+    collectedCount.textContent = `${collectedCharacterCount}`;
+    const totalChallenges = GameStateManager.LEVEL_CONFIG[GameStateManager.currentLevel]?.challengeCount || 1;
+    const completedChallenges = GameStateManager.getLevelRunChallengeCount();
+    challengeProgressText.textContent = `${completedChallenges} / ${totalChallenges} CLEARED`;
+    challengeProgressTrack.setAttribute("aria-valuemax", `${totalChallenges}`);
+    challengeProgressTrack.setAttribute("aria-valuenow", `${completedChallenges}`);
+    challengeProgressFill.style.width = `${(completedChallenges / totalChallenges) * 100}%`;
     renderer.setStrength(evaluation.strengthPercent / 100);
   }
 
   function updateHud(pointsAwarded = 0) {
     animateScoreTo(GameStateManager.score, pointsAwarded);
     verifiedCount.textContent = `${GameStateManager.submittedPasswords.size}`;
+    updateChecklist(PasswordValidator.evaluate(constructedPassword, getActiveRules()), false);
   }
 
   function setFeedback(text, tone, badgeText, badgeClass) {
@@ -1703,12 +1729,13 @@ document.addEventListener("DOMContentLoaded", () => {
         : "";
       setFeedback(`${difficultyNotice}${result.message}`, "success", result.difficultyChanged ? "LEVEL UP" : "ACCEPTED", "state-success");
       renderer.setState("success");
-      constructedPassword = "";
-      passwordInput.value = "";
       if (result.levelCompleted) {
         showLevelVictory(result);
         return;
       }
+      constructedPassword = "";
+      collectedCharacterCount = 0;
+      passwordInput.value = "";
       updateRoundHud();
       startChallengeTimer();
       renderRequirements(result.nextChallenge);
@@ -1793,8 +1820,8 @@ document.addEventListener("DOMContentLoaded", () => {
     constructedPassword = "";
     lastMaxLengthNotice = 0;
     passwordInput.value = "";
-    passwordInput.type = "password";
-    toggleVisibilityBtn.textContent = "SHOW";
+    passwordInput.type = "text";
+    toggleVisibilityBtn.textContent = "HIDE";
     renderer.respawnCollectibles();
     renderer.keysPressed.clear();
     renderer.player.setPosition(renderer.width / 2, renderer.height / 2);

@@ -15,11 +15,14 @@
         <h1 class="game-title">PASSWORD ARCHITECT</h1>
       </div>
       <div class="hud-stats">
-        <div id="legacyScorePanel" class="stat-pill score-pill">
+        <div class="stat-pill hud-level-pill"><span class="stat-label">LEVEL</span><span id="levelHudValue" class="stat-value">01</span></div>
+        <div id="scorePanel" class="stat-pill score-pill">
           <span class="stat-label">SCORE</span>
-          <span id="legacyScoreValue" class="stat-value">0</span>
-          <span id="legacyScorePopup" class="score-popup" aria-hidden="true">+150</span>
+          <span id="scoreValue" class="stat-value">0000</span>
+          <span id="scorePopup" class="score-popup" aria-hidden="true">+10</span>
         </div>
+        <div id="timerStat" class="stat-pill timer-stat"><span id="timerLabel" class="stat-label">TIME STATUS <i id="timerWarning" class="timer-warning hidden" aria-label="Low time warning">!</i></span><strong id="timerValue" class="stat-value">NO LIMIT</strong><div id="timerTrack" class="timer-track hidden" aria-hidden="true"><i id="timerProgress"></i></div></div>
+        <div id="lifeStat" class="stat-pill life-stat"><span class="stat-label">LIVES</span><strong id="livesValue" class="stat-value" aria-live="polite">3</strong></div>
         <div class="stat-pill">
           <span class="stat-label">VERIFIED</span>
           <span id="verifiedCount" class="stat-value">0</span>
@@ -228,16 +231,10 @@
         </div>
       </section>
       <section class="run-stats" aria-label="Run status">
-        <div id="scorePanel"><span>LEVEL SCORE</span><strong id="scoreValue">0000</strong><i id="scorePopup" class="score-popup" aria-hidden="true">+10</i></div>
         <div><span>ROUND</span><strong id="roundValue">01 / 04</strong></div>
         <div><span>DIFFICULTY</span><strong id="difficultyValue">EASY</strong></div>
-        <div id="timerStat" class="timer-stat">
-          <span id="timerLabel">TIME LEFT <i id="timerWarning" class="timer-warning hidden" aria-label="Low time warning">!</i></span>
-          <strong id="timerValue">NO LIMIT</strong>
-          <div id="timerTrack" class="timer-track hidden" aria-hidden="true"><i id="timerProgress"></i></div>
-        </div>
         <div><span>SECURITY RATING</span><strong id="securityRating">UNTESTED</strong></div>
-        <div id="lifeStat" class="life-stat hidden"><span>SHIELD LIVES</span><strong id="livesValue" aria-live="polite">♥ ♥ ♥</strong></div>
+        <section class="challenge-progress-panel" aria-label="Challenge progress"><div class="challenge-progress-heading"><span>CHALLENGE PROGRESS</span><strong id="challengeProgressText">0 / 3 CLEARED</strong></div><div id="challengeProgressTrack" class="challenge-progress-track" role="progressbar" aria-label="Challenges completed" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0"><i id="challengeProgressFill"></i></div></section>
       </section>
       <div class="arcade-layout">
         <section class="arena-card">
@@ -268,6 +265,7 @@
               <button id="clearBtn" class="btn btn-secondary" type="button">Clear</button>
               <button id="submitBtn" class="btn btn-primary" type="button">Verify ↗</button>
             </div>
+            <div class="password-meta-row"><span>CONSTRUCTED LENGTH <b id="passwordLength">0 / 16</b></span><span>FRAGMENTS COLLECTED <b id="collectedCount">0</b></span></div>
             <p id="feedbackBanner" class="console-feedback" role="status" aria-live="polite">Collect fragments and satisfy each live rule.</p>
             <span id="stateBadge" class="state-badge state-playing hidden">READY</span>
             <div class="strength-track hidden"><div id="strengthFill" class="strength-fill"></div></div>
