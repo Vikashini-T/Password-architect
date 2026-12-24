@@ -1058,3 +1058,9 @@ body.level-two-mode .run-stats { grid-template-columns:repeat(6,minmax(0,1fr)); 
   .challenge-progress-heading span { font-size:.55rem; }
   .password-meta-row { flex-direction:column; }
 }
+.victory-card { border-color:rgba(62,229,194,.52); box-shadow:0 0 38px rgba(50,221,194,.16),var(--shadow-blue); }
+.victory-card h2 { color:#6cf3d7; text-shadow:0 0 22px rgba(70,233,205,.38); }
+.victory-results { max-width:760px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.victory-results strong { font-size:clamp(1.05rem,2vw,1.55rem); }
+.game-over-card .level-results { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media(max-width:640px) { .victory-results,.game-over-card .level-results { grid-template-columns:1fr; } }

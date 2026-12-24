@@ -169,6 +169,24 @@
       </div>
     </section>
 
+    <section id="victoryScreen" class="overlay-screen hidden" aria-label="Mission victory">
+      <div class="overlay-card info-card level-complete-card victory-card">
+        <div class="cyber-tag">SECURITY NETWORK // RESTORED</div>
+        <h2>MISSION COMPLETED</h2>
+        <p>You secured every training and firewall challenge. The Password Architect network is safe.</p>
+        <div class="achievement-banner"><span>SECURITY ACHIEVEMENT</span><strong id="victoryAchievement">MASTER PASSWORD ARCHITECT</strong></div>
+        <div class="level-results victory-results">
+          <div><span>FINAL SCORE</span><strong id="victoryFinalScore">0000</strong></div>
+          <div><span>LEVELS COMPLETED</span><strong id="victoryLevelsCompleted">2 / 2</strong></div>
+          <div><span>CHALLENGES COMPLETED</span><strong id="victoryChallengesCompleted">6 / 6</strong></div>
+        </div>
+        <div class="nav-actions">
+          <button id="victoryPlayAgainBtn" class="btn btn-primary" type="button">PLAY AGAIN</button>
+          <button id="victoryMenuBtn" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+
     <section id="levelCompleteScreen" class="overlay-screen hidden" aria-label="Level 1 complete">
       <div class="overlay-card info-card level-complete-card">
         <div class="cyber-tag">TRAINING // COMPLETE</div>
@@ -191,13 +209,14 @@
       <div class="overlay-card info-card level-complete-card game-over-card">
         <div class="cyber-tag">SECURITY BREACH // RUN ENDED</div>
         <h2>GAME OVER</h2>
-        <p>Architect-01 ran out of lives. Replay this level to restore the three-life shield and try again.</p>
+        <p id="gameOverReason">The firewall network locked down.</p>
         <div class="level-results">
           <div><span>RUN SCORE</span><strong id="gameOverScore">0000</strong></div>
+          <div><span>LEVEL REACHED</span><strong id="gameOverLevel">01</strong></div>
           <div><span>CHALLENGES CLEARED</span><strong id="gameOverChallenges">0 / 3</strong></div>
         </div>
         <div class="nav-actions">
-          <button id="gameOverReplayBtn" class="btn btn-primary" type="button">REPLAY LEVEL</button>
+          <button id="gameOverReplayBtn" class="btn btn-primary" type="button">RETRY LEVEL</button>
           <button id="gameOverMenuBtn" class="btn btn-secondary" type="button">MAIN MENU</button>
         </div>
       </div>

@@ -235,6 +235,7 @@ const GameStateManager = {
   },
 
   state: "initial", // "initial" | "playing" | "success" | "failure"
+  screenState: "MENU",
   score: 0,
   totalScore: 0,
   challengeBonus: 0,
@@ -408,6 +409,7 @@ const GameStateManager = {
 
   reset() {
     this.state = "initial";
+    this.screenState = "MENU";
     this.score = 0;
     this.totalScore = 0;
     this.challengeBonus = 0;
@@ -1262,6 +1264,7 @@ document.addEventListener("DOMContentLoaded", () => {
     credits: document.getElementById("creditsScreen"),
     playing: document.getElementById("gameplayPanel"),
     complete: document.getElementById("completeScreen"),
+    victory: document.getElementById("victoryScreen"),
     levelComplete: document.getElementById("levelCompleteScreen"),
     gameOver: document.getElementById("gameOverScreen"),
     paused: document.getElementById("pauseScreen"),
@@ -1291,6 +1294,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const gameOverMenuBtn = document.getElementById("gameOverMenuBtn");
   const gameOverScore = document.getElementById("gameOverScore");
   const gameOverChallenges = document.getElementById("gameOverChallenges");
+  const gameOverLevel = document.getElementById("gameOverLevel");
+  const gameOverReason = document.getElementById("gameOverReason");
+  const victoryFinalScore = document.getElementById("victoryFinalScore");
+  const victoryLevelsCompleted = document.getElementById("victoryLevelsCompleted");
+  const victoryChallengesCompleted = document.getElementById("victoryChallengesCompleted");
+  const victoryAchievement = document.getElementById("victoryAchievement");
+  const victoryPlayAgainBtn = document.getElementById("victoryPlayAgainBtn");
+  const victoryMenuBtn = document.getElementById("victoryMenuBtn");
   const finalScoreValue = document.getElementById("finalScoreValue");
   const roundValue = document.getElementById("roundValue");
   const roundShort = document.getElementById("roundShort");
@@ -1398,6 +1409,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const inGameplay = screenName === "playing";
+    const screenStates = {
+      menu: "MENU", instructions: "INSTRUCTIONS", credits: "MENU", levelIntro: "LEVEL_INTRO",
+      playing: "PLAYING", levelComplete: "LEVEL_COMPLETE", gameOver: "GAME_OVER",
+      victory: "VICTORY", paused: "PAUSED", complete: "VICTORY",
+    };
+    GameStateManager.screenState = screenStates[screenName] || "MENU";
+    if (screenName !== "playing" && screenName !== "paused") stopChallengeTimer();
     document.querySelector(".hud-header").classList.remove("hidden");
     menuNavBtn.classList.toggle("hidden", !inGameplay);
     resetBtn.classList.toggle("hidden", !inGameplay);
@@ -1536,13 +1554,15 @@ document.addEventListener("DOMContentLoaded", () => {
     livesValue.classList.toggle("critical", GameStateManager.currentLevel === 2 && remaining === 1);
   }
 
-  function triggerGameOver() {
-    if (GameStateManager.state === "gameover") return;
+  function triggerGameOver(reason = "Architect-01 ran out of lives.") {
+    if (GameStateManager.screenState === "GAME_OVER" || GameStateManager.screenState === "VICTORY") return;
     GameStateManager.state = "gameover";
     stopChallengeTimer();
     gameOverScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
     const challengeCount = GameStateManager.LEVEL_CONFIG[GameStateManager.currentLevel].challengeCount;
     gameOverChallenges.textContent = `${GameStateManager.getLevelRunChallengeCount()} / ${challengeCount}`;
+    gameOverLevel.textContent = String(GameStateManager.currentLevel).padStart(2, "0");
+    gameOverReason.textContent = reason;
     showScreen("gameOver");
   }
 
@@ -1592,8 +1612,8 @@ document.addEventListener("DOMContentLoaded", () => {
     roundFailed = true;
     stopChallengeTimer();
     renderer.setState("failure");
-    retryRoundBtn.classList.remove("hidden");
-    setFeedback("Time's Up! Challenge failed. Retry this challenge to try again.", "error", "TIME UP", "state-failure");
+    setFeedback("Time's Up! The challenge timer expired.", "error", "TIME UP", "state-failure");
+    triggerGameOver("Time expired before the password challenge was completed.");
   }
 
   function updateChecklist(evaluation, highlightMissing = false) {
@@ -1716,6 +1736,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function handleSubmit() {
     if (currentScreen !== "playing" || roundFailed) return;
+    updateChallengeTimer(performance.now());
+    if (currentScreen !== "playing" || roundFailed) return;
     const result = GameStateManager.submitPassword(passwordInput.value);
     const highlightMissing = result.status === "invalid" || result.status === "empty";
 
@@ -1818,6 +1840,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function resetLevelTemporaryState() {
     constructedPassword = "";
+    collectedCharacterCount = 0;
     lastMaxLengthNotice = 0;
     passwordInput.value = "";
     passwordInput.type = "text";
@@ -1835,6 +1858,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function showLevelVictory(result) {
     stopChallengeTimer();
     const level = result.levelNumber;
+    if (level === 2) {
+      showFinalVictory(result);
+      return;
+    }
     const config = GameStateManager.LEVEL_CONFIG[level];
     levelScoreLabel.textContent = "FINAL SCORE";
     levelFinalScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
@@ -1853,6 +1880,20 @@ document.addEventListener("DOMContentLoaded", () => {
     renderer.setLevelPhase(level, GameStateManager.currentRound);
     renderer.hazardsEnabled = false;
     showScreen("levelComplete");
+  }
+
+  function showFinalVictory(result) {
+    stopChallengeTimer();
+    const totalChallenges = Object.values(GameStateManager.LEVEL_CONFIG)
+      .reduce((total, config) => total + config.challengeCount, 0);
+    victoryFinalScore.textContent = `${GameStateManager.score}`.padStart(4, "0");
+    victoryLevelsCompleted.textContent = `${GameStateManager.completedLevels.size} / ${Object.keys(GameStateManager.LEVEL_CONFIG).length}`;
+    victoryChallengesCompleted.textContent = `${GameStateManager.completedChallenges.size} / ${totalChallenges}`;
+    victoryAchievement.textContent = result.evaluation.strengthCategory === "Very Strong"
+      ? "MASTER PASSWORD ARCHITECT / VERY STRONG SECURITY"
+      : "MASTER PASSWORD ARCHITECT / FIREWALL SECURED";
+    renderer.hazardsEnabled = false;
+    showScreen("victory");
   }
 
   function replayCurrentLevel() {
@@ -1895,6 +1936,8 @@ document.addEventListener("DOMContentLoaded", () => {
   pauseMenuBtn.addEventListener("click", handleBackToMenu);
   gameOverReplayBtn.addEventListener("click", replayCurrentLevel);
   gameOverMenuBtn.addEventListener("click", handleBackToMenu);
+  victoryPlayAgainBtn.addEventListener("click", handleStart);
+  victoryMenuBtn.addEventListener("click", handleBackToMenu);
 
   howToPlayBtn.addEventListener("click", () => showScreen("instructions"));
   creditsBtn.addEventListener("click", () => showScreen("credits"));
